@@ -5,7 +5,7 @@ from Pages.pacientes import build_pacientes_page
 
 
 def main(page: ft.Page):
-    page.title = "Clínica Odontológica"
+    page.title = "Agendamentos"
     page.theme_mode = ft.ThemeMode.LIGHT
     page.padding = 0
     page.spacing = 0
@@ -30,7 +30,7 @@ def main(page: ft.Page):
             controls=[
                 ft.Container(
                     content=ft.Image(
-                        src="Sistemas_Python/ChatBot_Dentista/img/logo.png",
+                        src="Sistemas_Python/Agendamentos/img/logo.png",
                         width=220,
                         height=220,
                     ),
