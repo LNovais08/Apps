@@ -1,5 +1,7 @@
 import sqlite3
+from contextlib import closing
 from pathlib import Path
+from datetime import date
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "db" / "clinica.db"
@@ -7,36 +9,28 @@ DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 
 def buscar_pacientes_agenda():
-    ensure_schema(_get_db_path())
-    conexao = sqlite3.connect(_get_db_path())
-    cursor = conexao.cursor()
-    cursor.execute("SELECT id, nome FROM pacientes ORDER BY nome")
-    dados = cursor.fetchall()
-    conexao.close()
-    return dados
+    ensure_schema()
+    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
+        return conexao.execute("SELECT id, nome FROM pacientes ORDER BY nome").fetchall()
 
 
 def inserir_consulta(paciente_id, data_consulta, horario, status="PENDENTE"):
-    ensure_schema(_get_db_path())
-    conexao = sqlite3.connect(_get_db_path())
-    cursor = conexao.cursor()
-    cursor.execute(
-        """
-        INSERT INTO consultas (paciente_id, data_consulta, horario, status)
-        VALUES (?, ?, ?, ?)
-        """,
-        (paciente_id, data_consulta, horario, status),
-    )
-    conexao.commit()
-    conexao.close()
+    ensure_schema()
+    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
+        conexao.execute(
+            """
+            INSERT INTO consultas (paciente_id, data_consulta, horario, status)
+            VALUES (?, ?, ?, ?)
+            """,
+            (paciente_id, data_consulta, horario, status),
+        )
 
 
 def buscar_consultas_do_mes(ano, mes):
-    ensure_schema(_get_db_path())
-    conexao = sqlite3.connect(_get_db_path())
-    cursor = conexao.cursor()
-    cursor.execute(
-        """
+    ensure_schema()
+    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
+        return conexao.execute(
+            """
         SELECT c.data_consulta, c.horario, c.status, p.nome
         FROM consultas c
         JOIN pacientes p ON p.id = c.paciente_id
@@ -44,11 +38,72 @@ def buscar_consultas_do_mes(ano, mes):
           AND strftime('%m', c.data_consulta) = ?
         ORDER BY c.data_consulta, c.horario
         """,
-        (str(ano), f"{mes:02d}"),
-    )
-    dados = cursor.fetchall()
-    conexao.close()
-    return dados
+            (str(ano), f"{mes:02d}"),
+        ).fetchall()
+
+
+def buscar_consultas_do_dia(data_consulta: str):
+    """Retorna consultas ativas do dia, incluindo o ID para deduplicar envios."""
+    ensure_schema()
+    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
+        return conexao.execute(
+            """
+            SELECT c.id, c.data_consulta, c.horario, c.status, p.nome
+            FROM consultas c
+            JOIN pacientes p ON p.id = c.paciente_id
+            WHERE c.data_consulta = ? AND UPPER(c.status) != 'CANCELADA'
+            ORDER BY c.horario
+            """,
+            (data_consulta,),
+        ).fetchall()
+
+
+def registrar_dispositivo(fid: str, nome: str | None = None):
+    ensure_schema()
+    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
+        conexao.execute(
+            """
+            INSERT INTO dispositivos (token, nome, atualizado_em, tipo_identificador)
+            VALUES (?, ?, CURRENT_TIMESTAMP, 'firebase_installation_id')
+            ON CONFLICT(token) DO UPDATE SET
+                nome = excluded.nome,
+                tipo_identificador = 'firebase_installation_id',
+                atualizado_em = CURRENT_TIMESTAMP
+            """,
+            (fid, nome),
+        )
+
+
+def buscar_dispositivos():
+    ensure_schema()
+    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
+        return conexao.execute(
+            "SELECT token FROM dispositivos WHERE tipo_identificador = 'firebase_installation_id' ORDER BY id"
+        ).fetchall()
+
+
+def notificacao_ja_enviada(consulta_id: int, fid: str, data_envio: date):
+    ensure_schema()
+    with sqlite3.connect(_get_db_path()) as conexao:
+        return conexao.execute(
+            """
+            SELECT 1 FROM notificacoes_enviadas
+            WHERE consulta_id = ? AND token = ? AND data_envio = ?
+            """,
+            (consulta_id, fid, data_envio.isoformat()),
+        ).fetchone() is not None
+
+
+def marcar_notificacao_enviada(consulta_id: int, fid: str, data_envio: date):
+    ensure_schema()
+    with sqlite3.connect(_get_db_path()) as conexao:
+        conexao.execute(
+            """
+            INSERT OR IGNORE INTO notificacoes_enviadas (consulta_id, token, data_envio)
+            VALUES (?, ?, ?)
+            """,
+            (consulta_id, fid, data_envio.isoformat()),
+        )
 
 
 def _get_db_path() -> Path:
@@ -57,43 +112,72 @@ def _get_db_path() -> Path:
 
 def ensure_schema(db_path: Path | None = None):
     caminho_db = Path(db_path) if db_path is not None else DB_PATH
-    ensure_schema(caminho_db)
-
-
-def ensure_schema(db_path: Path):
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-
-    conexao = sqlite3.connect(db_path)
-    cursor = conexao.cursor()
-
-    cursor.execute(
-        """
-        CREATE TABLE IF NOT EXISTS pacientes (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            nome TEXT NOT NULL,
-            cpf TEXT NOT NULL,
-            data_nascimento TEXT NOT NULL,
-            telefone TEXT NOT NULL,
-            email TEXT,
-            endereco TEXT NOT NULL,
-            cidade TEXT NOT NULL,
-            observacoes_medicas TEXT NOT NULL,
-            cep TEXT NOT NULL,
-            numero TEXT NOT NULL,
-            uf TEXT NOT NULL,
-            data_cadastro TEXT DEFAULT CURRENT_TIMESTAMP
+    caminho_db.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(caminho_db)) as conexao, conexao:
+        cursor = conexao.cursor()
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS pacientes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nome TEXT NOT NULL,
+                cpf TEXT NOT NULL,
+                data_nascimento TEXT NOT NULL,
+                telefone TEXT NOT NULL,
+                email TEXT,
+                endereco TEXT NOT NULL,
+                cidade TEXT NOT NULL,
+                observacoes_medicas TEXT NOT NULL,
+                cep TEXT NOT NULL,
+                numero TEXT NOT NULL,
+                uf TEXT NOT NULL,
+                data_cadastro TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+            """
         )
-        """
-    )
+        colunas = [coluna[1] for coluna in cursor.execute("PRAGMA table_info(pacientes)")]
+        if "email" not in colunas:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN email TEXT")
 
-    cursor.execute("PRAGMA table_info(pacientes)")
-    colunas = [coluna[1] for coluna in cursor.fetchall()]
-
-    if "email" not in colunas:
-        cursor.execute("ALTER TABLE pacientes ADD COLUMN email TEXT")
-
-    conexao.commit()
-    conexao.close()
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS consultas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                paciente_id INTEGER NOT NULL,
+                data_consulta TEXT NOT NULL,
+                horario TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'PENDENTE',
+                FOREIGN KEY (paciente_id) REFERENCES pacientes(id)
+            )
+            """
+        )
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS dispositivos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                token TEXT NOT NULL UNIQUE,
+                nome TEXT,
+                atualizado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                tipo_identificador TEXT NOT NULL DEFAULT 'fcm_token'
+            )
+            """
+        )
+        colunas_dispositivos = [
+            coluna[1] for coluna in cursor.execute("PRAGMA table_info(dispositivos)")
+        ]
+        if "tipo_identificador" not in colunas_dispositivos:
+            cursor.execute(
+                "ALTER TABLE dispositivos ADD COLUMN tipo_identificador TEXT NOT NULL DEFAULT 'fcm_token'"
+            )
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS notificacoes_enviadas (
+                consulta_id INTEGER NOT NULL,
+                token TEXT NOT NULL,
+                data_envio TEXT NOT NULL,
+                PRIMARY KEY (consulta_id, token, data_envio)
+            )
+            """
+        )
 
 
 if __name__ == "__main__":

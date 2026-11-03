@@ -1,0 +1,5 @@
+{
+  "python.analysis.extraPaths": [
+    "${workspaceFolder}/Sistemas_Python/Agendamentos/extensions/flet_firebase_messaging/src"
+  ]
+}

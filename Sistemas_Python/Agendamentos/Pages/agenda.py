@@ -92,7 +92,7 @@ def build_agenda_page(page: ft.Page):
         border_radius=12,
     )
     status_dropdown.value = "PENDENTE"
-    selected_date_text = ft.Text("", color=ft.Colors.BLUE_700, weight=ft.FontWeight.BOLD)
+    selected_date_text = ft.Text("", color=ft.Colors.GREEN_800, weight=ft.FontWeight.BOLD)
     form_status = ft.Text("", visible=False, color=ft.Colors.GREEN_700)
 
     def fechar_modal(e=None):
@@ -187,7 +187,7 @@ def build_agenda_page(page: ft.Page):
             )
         else:
             for data_consulta, horario, status, nome in consultas:
-                cor_status = ft.Colors.BLUE_600
+                cor_status = ft.Colors.GREEN_600
                 status_texto = str(status or "").strip().lower()
                 if status_texto == "confirmada":
                     cor_status = ft.Colors.GREEN_600
@@ -231,7 +231,7 @@ def build_agenda_page(page: ft.Page):
         dias_da_semana = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]
         cabecalho = ft.Row(
             controls=[
-                ft.Text(f"{calendar.month_name[mes_atual]} {ano_atual}", size=22, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_900),
+                ft.Text(f"{calendar.month_name[mes_atual]} {ano_atual}", size=22, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_900),
             ],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
             expand=True,
@@ -279,7 +279,7 @@ def build_agenda_page(page: ft.Page):
                     return ft.Colors.BLUE_700
 
                 content_controls = [
-                    ft.Text(str(data.day), size=15, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_900),
+                    ft.Text(str(data.day), size=15, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_900),
                 ]
                 if qtd:
                     content_controls.append(ft.Text(f"{qtd} ag", size=11, color=ft.Colors.BLUE_700))
@@ -351,7 +351,7 @@ def build_agenda_page(page: ft.Page):
         icon=ft.Icons.REFRESH,
         on_click=atualizar_calendario,
         style=ft.ButtonStyle(
-            bgcolor=ft.Colors.BLUE_600,
+            bgcolor=ft.Colors.GREEN_600,
             color=ft.Colors.WHITE,
             shape=ft.RoundedRectangleBorder(radius=10),
         ),
@@ -365,7 +365,7 @@ def build_agenda_page(page: ft.Page):
                 [
                     ft.Column(
                         controls=[
-                            ft.Text("Agendar consulta", size=20, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_900),
+                            ft.Text("Agendar consulta", size=20, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_900),
                             ft.Text("Preencha os detalhes da consulta abaixo.", size=13, color=ft.Colors.GREY_700),
                         ],
                         spacing=2,
@@ -377,7 +377,7 @@ def build_agenda_page(page: ft.Page):
             ),
             ft.Container(
                 padding=14,
-                bgcolor=ft.Colors.BLUE_50,
+                bgcolor=ft.Colors.GREEN,
                 border_radius=14,
                 content=selected_date_text,
             ),

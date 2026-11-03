@@ -1,0 +1,33 @@
+[project]
+name = "agendamentos-clinica"
+version = "0.1.0"
+description = "Aplicativo de agendamentos da clínica odontológica"
+requires-python = ">=3.10"
+dependencies = [
+    "flet==1.0.5",
+    "requests",
+    "flet-firebase-messaging",
+]
+
+[tool.flet]
+product = "Agendamentos"
+org = "br.com.lnovais"
+
+[tool.flet.app]
+path = "."
+module = "app.py"
+exclude = ["extensions"]
+
+[tool.flet.android]
+bundle_id = "br.com.lnovais.agendamentos"
+min_sdk_version = 24
+
+[tool.flet.dev_packages]
+flet-firebase-messaging = "extensions/flet_firebase_messaging"
+
+
+[tool.flet.android.permission]
+"android.permission.POST_NOTIFICATIONS" = true
+
+[tool.flet.android.meta_data]
+firebase_messaging_installation_id_enabled = "true"
