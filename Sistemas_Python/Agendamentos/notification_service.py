@@ -17,17 +17,22 @@ from database import (
 
 logger = logging.getLogger(__name__)
 
-
 def _firebase_app():
     try:
         return firebase_admin.get_app()
     except ValueError:
         service_account_path = os.getenv("FIREBASE_SERVICE_ACCOUNT")
+        project_id = os.getenv("FIREBASE_PROJECT_ID", "agendamentos-52679")
+
         if service_account_path:
             credential = credentials.Certificate(Path(service_account_path))
-            return firebase_admin.initialize_app(credential)
-        return firebase_admin.initialize_app(credentials.ApplicationDefault())
+        else:
+            credential = credentials.ApplicationDefault()
 
+        return firebase_admin.initialize_app(
+            credential,
+            {"projectId": project_id},
+        )
 
 def enviar_notificacoes_do_dia(data_consulta: date | None = None) -> dict:
     """Envia um push por consulta ativa de hoje para cada dispositivo registrado.
