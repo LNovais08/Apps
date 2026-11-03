@@ -209,14 +209,17 @@ def build_pacientes_page(page: ft.Page):
     modal_subtitle = ft.Text("Dados cadastrais completos", size=12, color=ft.Colors.GREY_600)
     modal_info = ft.Column(controls=[], spacing=8, scroll=ft.ScrollMode.AUTO)
     modal_observacoes = ft.Column(controls=[], spacing=4)
+    largura_tela = page.width or 1200
+    altura_tela = page.height or 800
     modal_layer = ft.Container(
         visible=False,
         expand=True,
         bgcolor=ft.Colors.BLACK_26,
         alignment=ft.Alignment.CENTER,
         content=ft.Container(
-            width=560,
-            padding=24,
+            width=min(560, max(300, largura_tela - 32)),
+            height=min(720, max(320, altura_tela - 32)),
+            padding=16 if largura_tela < 600 else 24,
             bgcolor=ft.Colors.GREY_100,
             border_radius=24,
             shadow=ft.BoxShadow(blur_radius=10, color=ft.Colors.GREY_300, offset=ft.Offset(0, 2), spread_radius=0),
@@ -258,7 +261,7 @@ def build_pacientes_page(page: ft.Page):
                     ),
                     ft.Row(
                         controls=[
-                            ft.ElevatedButton(
+                            ft.Button(
                                 "Fechar",
                                 icon=ft.Icons.CLOSE,
                                 on_click=lambda e: fechar_ficha(),
@@ -374,10 +377,10 @@ def build_pacientes_page(page: ft.Page):
                 content=ft.Column(
                     controls=[
                         ft.Text("Informações pessoais", size=14, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_900),
-                        ft.Row(controls=[ft.Text("CPF", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(cpf, color=ft.Colors.GREY_900)], spacing=8),
-                        ft.Row(controls=[ft.Text("Data de nascimento", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(nascimento, color=ft.Colors.GREY_900)], spacing=8),
-                        ft.Row(controls=[ft.Text("Telefone", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(telefone, color=ft.Colors.GREY_900)], spacing=8),
-                        ft.Row(controls=[ft.Text("E-mail", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(email, color=ft.Colors.GREY_900)], spacing=8),
+                        ft.Row(controls=[ft.Text("CPF", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(cpf, color=ft.Colors.GREY_900)], spacing=8, wrap=True),
+                        ft.Row(controls=[ft.Text("Data de nascimento", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(nascimento, color=ft.Colors.GREY_900)], spacing=8, wrap=True),
+                        ft.Row(controls=[ft.Text("Telefone", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(telefone, color=ft.Colors.GREY_900)], spacing=8, wrap=True),
+                        ft.Row(controls=[ft.Text("E-mail", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(email, color=ft.Colors.GREY_900)], spacing=8, wrap=True),
                     ],
                     spacing=4,
                 ),
@@ -387,11 +390,11 @@ def build_pacientes_page(page: ft.Page):
                 content=ft.Column(
                     controls=[
                         ft.Text("Endereço", size=14, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_900),
-                        ft.Row(controls=[ft.Text("CEP", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(cep, color=ft.Colors.GREY_900)], spacing=8),
-                        ft.Row(controls=[ft.Text("Endereço", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(endereco, color=ft.Colors.GREY_900)], spacing=8),
-                        ft.Row(controls=[ft.Text("Número", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(numero, color=ft.Colors.GREY_900)], spacing=8),
-                        ft.Row(controls=[ft.Text("Cidade", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(cidade, color=ft.Colors.GREY_900)], spacing=8),
-                        ft.Row(controls=[ft.Text("UF", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(uf, color=ft.Colors.GREY_900)], spacing=8),
+                        ft.Row(controls=[ft.Text("CEP", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(cep, color=ft.Colors.GREY_900)], spacing=8, wrap=True),
+                        ft.Row(controls=[ft.Text("Endereço", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(endereco, color=ft.Colors.GREY_900)], spacing=8, wrap=True),
+                        ft.Row(controls=[ft.Text("Número", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(numero, color=ft.Colors.GREY_900)], spacing=8, wrap=True),
+                        ft.Row(controls=[ft.Text("Cidade", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(cidade, color=ft.Colors.GREY_900)], spacing=8, wrap=True),
+                        ft.Row(controls=[ft.Text("UF", weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_700), ft.Text(uf, color=ft.Colors.GREY_900)], spacing=8, wrap=True),
                     ],
                     spacing=4,
                 ),
@@ -471,9 +474,27 @@ def build_pacientes_page(page: ft.Page):
                                         ),
                                         ft.Column(
                                             controls=[
-                                                ft.Text(nome, size=15, weight=ft.FontWeight.BOLD),
-                                                ft.Text(telefone, size=12, color=ft.Colors.GREY_600),
-                                                ft.Text(email, size=12, color=ft.Colors.GREY_600),
+                                                ft.Text(
+                                                    nome,
+                                                    size=15,
+                                                    weight=ft.FontWeight.BOLD,
+                                                    max_lines=1,
+                                                    overflow=ft.TextOverflow.ELLIPSIS,
+                                                ),
+                                                ft.Text(
+                                                    telefone,
+                                                    size=12,
+                                                    color=ft.Colors.GREY_600,
+                                                    max_lines=1,
+                                                    overflow=ft.TextOverflow.ELLIPSIS,
+                                                ),
+                                                ft.Text(
+                                                    email,
+                                                    size=12,
+                                                    color=ft.Colors.GREY_600,
+                                                    max_lines=1,
+                                                    overflow=ft.TextOverflow.ELLIPSIS,
+                                                ),
                                             ],
                                             expand=True,
                                             spacing=2,
@@ -561,7 +582,7 @@ def build_pacientes_page(page: ft.Page):
 
     form_title_text = ft.Text("Cadastro de Paciente", size=20, weight=ft.FontWeight.BOLD)
     form_subtitle_text = ft.Text("Preencha as informações para registrar um novo paciente", size=13, color=ft.Colors.GREY_600)
-    submit_button = ft.ElevatedButton(
+    submit_button = ft.Button(
         "Salvar paciente",
         icon=ft.Icons.SAVE_AS,
         on_click=salvar_paciente,
@@ -573,8 +594,8 @@ def build_pacientes_page(page: ft.Page):
     )
 
     form_card = ft.Container(
-        width=520,
-        padding=24,
+        expand=True,
+        padding=12 if largura_tela < 600 else 24,
         bgcolor=ft.Colors.WHITE,
         border_radius=20,
         border=ft.Border.all(1, ft.Colors.GREY_200),
@@ -595,28 +616,42 @@ def build_pacientes_page(page: ft.Page):
                     spacing=10,
                 ),
                 ft.Divider(color=ft.Colors.GREY_200),
-                ft.Row(controls=[nome_field, cpf_field], spacing=12),
-                ft.Row(controls=[nascimento_field, telefone_field], spacing=12),
-                ft.Row(controls=[email_field], spacing=12),
-                ft.Row(controls=[cep_field, numero_field], spacing=12),
-                ft.Row(controls=[cidade_field, uf_field], spacing=12),
-                endereco_field,
-                observacoes_field,
-                status_text,
-                ft.Row(
+                ft.ResponsiveRow(
                     controls=[
-                        submit_button,
-                        ft.OutlinedButton(
-                            "Limpar formulário",
-                            icon=ft.Icons.CLEAR,
-                            on_click=limpar_formulario,
-                            style=ft.ButtonStyle(
-                                color=ft.Colors.RED_600,
-                                shape=ft.RoundedRectangleBorder(radius=10),
+                        ft.Container(content=nome_field, col={"xs": 12, "md": 6}),
+                        ft.Container(content=cpf_field, col={"xs": 12, "md": 6}),
+                        ft.Container(content=nascimento_field, col={"xs": 12, "md": 6}),
+                        ft.Container(content=telefone_field, col={"xs": 12, "md": 6}),
+                        ft.Container(content=email_field, col={"xs": 12}),
+                        ft.Container(content=cep_field, col={"xs": 12, "md": 6}),
+                        ft.Container(content=numero_field, col={"xs": 12, "md": 6}),
+                        ft.Container(content=cidade_field, col={"xs": 12, "md": 8}),
+                        ft.Container(content=uf_field, col={"xs": 12, "md": 4}),
+                        ft.Container(content=endereco_field, col={"xs": 12}),
+                        ft.Container(content=observacoes_field, col={"xs": 12}),
+                    ],
+                    spacing=12,
+                    run_spacing=4,
+                ),
+                status_text,
+                ft.ResponsiveRow(
+                    controls=[
+                        ft.Container(content=submit_button, col={"xs": 12, "sm": 6}),
+                        ft.Container(
+                            content=ft.OutlinedButton(
+                                "Limpar formulário",
+                                icon=ft.Icons.CLEAR,
+                                on_click=limpar_formulario,
+                                style=ft.ButtonStyle(
+                                    color=ft.Colors.RED_600,
+                                    shape=ft.RoundedRectangleBorder(radius=10),
+                                ),
                             ),
+                            col={"xs": 12, "sm": 6},
                         ),
                     ],
                     spacing=10,
+                    run_spacing=8,
                 ),
             ],
             spacing=14,
@@ -624,8 +659,7 @@ def build_pacientes_page(page: ft.Page):
     )
 
     list_card = ft.Container(
-        expand=True,
-        padding=24,
+        padding=12 if largura_tela < 600 else 24,
         bgcolor=ft.Colors.WHITE,
         border_radius=20,
         border=ft.Border.all(1, ft.Colors.GREY_200),
@@ -645,7 +679,6 @@ def build_pacientes_page(page: ft.Page):
                     alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                 ),
                 ft.TextField(
-                    expand=True,
                     hint_text="Buscar por nome, CPF, telefone ou e-mail",
                     prefix_icon=ft.Icons.SEARCH,
                     border_radius=12,
@@ -665,7 +698,7 @@ def build_pacientes_page(page: ft.Page):
 
     main_content = ft.Container(
         expand=True,
-        padding=20,
+        padding=12 if largura_tela < 600 else 20,
         bgcolor=ft.Colors.GREY_50,
         content=ft.Column(
             scroll=ft.ScrollMode.AUTO,
@@ -674,19 +707,25 @@ def build_pacientes_page(page: ft.Page):
                     controls=[
                         ft.Column(
                             controls=[
-                                ft.Text("Pacientes", size=30, weight=ft.FontWeight.BOLD),
-                                ft.Text("Cadastre, visualize e gerencie os pacientes da clínica", size=15, color=ft.Colors.GREY_600),
+                                ft.Text("Pacientes", size=24 if largura_tela < 600 else 30, weight=ft.FontWeight.BOLD),
+                                ft.Text(
+                                    "Cadastre, visualize e gerencie os pacientes da clínica",
+                                    size=14 if largura_tela < 600 else 15,
+                                    color=ft.Colors.GREY_600,
+                                ),
                             ],
                             spacing=2,
                         ),
                     ],
                     alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                 ),
-                ft.Row(
-                    controls=[form_card, list_card],
+                ft.ResponsiveRow(
+                    controls=[
+                        ft.Container(content=form_card, col={"xs": 12, "lg": 5}),
+                        ft.Container(content=list_card, col={"xs": 12, "lg": 7}),
+                    ],
                     spacing=20,
-                    expand=True,
-                    vertical_alignment=ft.CrossAxisAlignment.START,
+                    run_spacing=20,
                 ),
             ],
             spacing=20,

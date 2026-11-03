@@ -1,9 +1,50 @@
 import calendar
 import datetime
+import sqlite3
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 import flet as ft
 
-from database import buscar_consultas_do_mes, buscar_pacientes_agenda, inserir_consulta
+from database import (
+    atualizar_status_consulta,
+    atualizar_valor_consulta,
+    buscar_consultas_do_mes,
+    buscar_pacientes_agenda,
+    inserir_consulta,
+)
+
+
+def _ler_valor_monetario(texto: str) -> float:
+    valor = (texto or "").replace("R$", "").replace(" ", "").strip()
+    if not valor:
+        raise ValueError("Informe o valor da consulta.")
+
+    if "," in valor and "." in valor:
+        if valor.rfind(",") > valor.rfind("."):
+            valor = valor.replace(".", "").replace(",", ".")
+        else:
+            valor = valor.replace(",", "")
+    elif "," in valor:
+        valor = valor.replace(".", "").replace(",", ".")
+    elif "." in valor:
+        parte_decimal = valor.rsplit(".", 1)[-1]
+        if len(parte_decimal) not in (1, 2):
+            valor = valor.replace(".", "")
+
+    try:
+        valor_decimal = Decimal(valor)
+    except InvalidOperation as erro:
+        raise ValueError("Informe um valor válido, por exemplo: 150,00.") from erro
+    if not valor_decimal.is_finite() or valor_decimal < 0:
+        raise ValueError("O valor deve ser um número não negativo.")
+    return float(valor_decimal)
+
+
+def _formatar_valor_monetario(valor: float | None) -> str:
+    if valor is None:
+        return "Valor não informado"
+    formatado = f"{valor:,.2f}"
+    return f"R$ {formatado.replace(',', '_').replace('.', ',').replace('_', '.')}"
 
 
 def _gerar_dias_do_mes(ano: int, mes: int):
@@ -31,11 +72,15 @@ def build_agenda_page(page: ft.Page):
     hoje = datetime.date.today()
     ano_atual = hoje.year
     mes_atual = hoje.month
+    largura_tela = page.width or 1200
+    altura_tela = page.height or 800
+    tela_pequena = largura_tela < 600
 
     lista_consultas = ft.Column(scroll=ft.ScrollMode.AUTO, spacing=10)
+    status_operacao = ft.Text(visible=False, size=12)
     calendario_dias = []
     consultas_mes = []
-    calendar_view = ft.Container(expand=1, content=ft.Text("Carregando calendário...", color=ft.Colors.GREY_700))
+    calendar_view = ft.Container(content=ft.Text("Carregando calendário...", color=ft.Colors.GREY_700))
 
     modal_layer = ft.Container(
         visible=False,
@@ -43,21 +88,25 @@ def build_agenda_page(page: ft.Page):
         bgcolor=ft.Colors.BLACK_26,
         alignment=ft.Alignment.CENTER,
         content=ft.Container(
-            width=480,
-            height=450,
-            padding=24,
+            width=min(480, max(300, largura_tela - 32)),
+            height=min(560, max(320, altura_tela - 32)),
+            padding=16 if tela_pequena else 24,
             bgcolor=ft.Colors.WHITE,
             border_radius=24,
             border=ft.Border.all(1, ft.Colors.GREY_200),
             shadow=ft.BoxShadow(blur_radius=12, color=ft.Colors.GREY_300, offset=ft.Offset(0, 3), spread_radius=0),
-            content=ft.Column(controls=[], spacing=16, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+            content=            ft.Column(
+                controls=[],
+                spacing=16,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                scroll=ft.ScrollMode.AUTO,
+            ),
         ),
     )
 
     paciente_dropdown = ft.Dropdown(
         label="Paciente",
         hint_text="Selecione um paciente cadastrado",
-        width=260,
         options=[],
         autofocus=True,
         dense=True,
@@ -76,13 +125,18 @@ def build_agenda_page(page: ft.Page):
     horario_field = ft.TextField(
         label="Horário",
         hint_text="Ex.: 14:30",
-        width=140,
+        expand=True,
         on_change=ajustar_horario,
+        border_radius=12,
+    )
+    valor_field = ft.TextField(
+        label="Valor da consulta (R$)",
+        hint_text="Ex.: 150,00",
+        keyboard_type=ft.KeyboardType.NUMBER,
         border_radius=12,
     )
     status_dropdown = ft.Dropdown(
         label="Status",
-        width=400,
         options=[
             ft.dropdown.Option("PENDENTE"),
             ft.dropdown.Option("CONFIRMADA"),
@@ -105,6 +159,7 @@ def build_agenda_page(page: ft.Page):
         form_status.value = ""
         form_status.visible = False
         horario_field.value = ""
+        valor_field.value = ""
         status_dropdown.value = "PENDENTE"
         paciente_dropdown.value = None
         paciente_dropdown.options.clear()
@@ -122,6 +177,14 @@ def build_agenda_page(page: ft.Page):
             return
         if not horario_field.value.strip():
             form_status.value = "Informe o horário da consulta."
+            form_status.color = ft.Colors.RED_600
+            form_status.visible = True
+            page.update()
+            return
+        try:
+            valor_consulta = _ler_valor_monetario(valor_field.value)
+        except ValueError as erro:
+            form_status.value = str(erro)
             form_status.color = ft.Colors.RED_600
             form_status.visible = True
             page.update()
@@ -152,6 +215,7 @@ def build_agenda_page(page: ft.Page):
             paciente_id=int(paciente_dropdown.value),
             data_consulta=data_obj.strftime("%Y-%m-%d"),
             horario=horario_texto,
+            valor=valor_consulta,
             status=status_dropdown.value or "PENDENTE",
         )
         form_status.value = "Consulta agendada com sucesso!"
@@ -159,6 +223,87 @@ def build_agenda_page(page: ft.Page):
         form_status.visible = True
         carregar_consultas()
         page.update()
+
+    def alterar_status_consulta(consulta_id: int, novo_status: str):
+        try:
+            atualizada = atualizar_status_consulta(consulta_id, novo_status)
+        except sqlite3.Error as erro:
+            status_operacao.value = f"Não foi possível atualizar a consulta: {erro}"
+            status_operacao.color = ft.Colors.RED_700
+            status_operacao.visible = True
+            page.update()
+            return
+
+        if not atualizada:
+            status_operacao.value = "A consulta não foi encontrada."
+            status_operacao.color = ft.Colors.RED_700
+            status_operacao.visible = True
+            page.update()
+            return
+
+        status_operacao.value = {
+            "ATENDIDA": "Consulta marcada como atendida.",
+            "CANCELADA": "Consulta cancelada.",
+            "PENDENTE": "Consulta retornou para pendente.",
+            "CONFIRMADA": "Consulta confirmada.",
+        }.get(novo_status, "Status da consulta atualizado.")
+        status_operacao.color = ft.Colors.GREEN_700
+        status_operacao.visible = True
+        carregar_consultas()
+
+    def abrir_edicao_valor(consulta_id: int, nome: str, valor_atual: float | None):
+        campo_valor = ft.TextField(
+            label="Valor da consulta (R$)",
+            value=(
+                f"{valor_atual:.2f}".replace(".", ",")
+                if valor_atual is not None
+                else ""
+            ),
+            keyboard_type=ft.KeyboardType.NUMBER,
+        )
+        mensagem = ft.Text(visible=False, color=ft.Colors.RED_600)
+
+        def salvar_valor(e=None):
+            try:
+                valor = _ler_valor_monetario(campo_valor.value)
+                atualizada = atualizar_valor_consulta(consulta_id, valor)
+            except (ValueError, sqlite3.Error) as erro:
+                mensagem.value = str(erro)
+                mensagem.visible = True
+                page.update()
+                return
+
+            if not atualizada:
+                mensagem.value = "A consulta não foi encontrada."
+                mensagem.visible = True
+                page.update()
+                return
+
+            page.pop_dialog()
+            status_operacao.value = "Valor da consulta atualizado."
+            status_operacao.color = ft.Colors.GREEN_700
+            status_operacao.visible = True
+            carregar_consultas()
+
+        page.show_dialog(
+            ft.AlertDialog(
+                modal=True,
+                title=f"Valor da consulta — {nome}",
+                content=ft.Column(
+                    controls=[
+                        campo_valor,
+                        mensagem,
+                    ],
+                    tight=True,
+                    spacing=8,
+                ),
+                actions=[
+                    ft.TextButton("Cancelar", on_click=lambda e: page.pop_dialog()),
+                    ft.Button("Salvar", on_click=salvar_valor),
+                ],
+                actions_alignment=ft.MainAxisAlignment.END,
+            )
+        )
 
     def carregar_consultas(e=None):
         nonlocal consultas_mes, calendario_dias
@@ -186,16 +331,26 @@ def build_agenda_page(page: ft.Page):
                 )
             )
         else:
-            for data_consulta, horario, status, nome in consultas:
+            for data_consulta, horario, status, nome, consulta_id, valor in consultas:
                 cor_status = ft.Colors.GREEN_600
                 status_texto = str(status or "").strip().lower()
                 if status_texto == "confirmada":
                     cor_status = ft.Colors.GREEN_600
+                elif status_texto == "atendida":
+                    cor_status = ft.Colors.BLUE_700
                 elif status_texto == "pendente":
                     cor_status = ft.Colors.ORANGE_600
                 elif status_texto == "cancelada":
                     cor_status = ft.Colors.RED_600
 
+                rotulo_status = status.upper()
+                largura_rotulo = max(
+                    145,
+                    min(
+                        max(len(nome) * 9, len(rotulo_status) * 7 + 20),
+                        200,
+                    ),
+                )
                 lista_consultas.controls.append(
                     ft.Container(
                         padding=16,
@@ -206,20 +361,70 @@ def build_agenda_page(page: ft.Page):
                             controls=[
                                 ft.Column(
                                     controls=[
-                                        ft.Text(nome, size=16, weight=ft.FontWeight.BOLD),
-                                        ft.Text(f"{data_consulta} • {horario}", size=13, color=ft.Colors.GREY_700),
+                                        ft.Text(
+                                            nome,
+                                            size=16,
+                                            weight=ft.FontWeight.BOLD,
+                                            width=largura_rotulo,
+                                            max_lines=1,
+                                            overflow=ft.TextOverflow.ELLIPSIS,
+                                        ),
+                                        ft.Text(
+                                            f"{data_consulta} • {horario}",
+                                            size=13,
+                                            color=ft.Colors.GREY_700,
+                                            max_lines=1,
+                                            overflow=ft.TextOverflow.ELLIPSIS,
+                                        ),
+                                        ft.Text(
+                                            _formatar_valor_monetario(valor),
+                                            size=13,
+                                            color=ft.Colors.GREY_700,
+                                            max_lines=1,
+                                            overflow=ft.TextOverflow.ELLIPSIS,
+                                        ),
+                                        ft.Dropdown(
+                                            width=largura_rotulo,
+                                            value=status.upper(),
+                                            options=[
+                                                ft.dropdown.Option("PENDENTE"),
+                                                ft.dropdown.Option("CONFIRMADA"),
+                                                ft.dropdown.Option("ATENDIDA"),
+                                                ft.dropdown.Option("CANCELADA"),
+                                            ],
+                                            dense=True,
+                                            filled=True,
+                                            fill_color=cor_status,
+                                            color=ft.Colors.WHITE,
+                                            tooltip="Atualizar status da consulta",
+                                            on_select=lambda e, appointment_id=consulta_id: alterar_status_consulta(
+                                                appointment_id,
+                                                e.control.value,
+                                            ) if e.control.value else None,
+                                        ),
                                     ],
                                     spacing=2,
                                     expand=True,
                                 ),
-                                ft.Container(
-                                    content=ft.Text(status.upper(), color=ft.Colors.WHITE, weight=ft.FontWeight.BOLD, size=12),
-                                    padding=ft.Padding.symmetric(horizontal=10, vertical=6),
-                                    bgcolor=cor_status,
-                                    border_radius=20,
+                                ft.Column(
+                                    controls=[
+                                        ft.IconButton(
+                                            ft.Icons.EDIT,
+                                            tooltip="Editar valor da consulta",
+                                            icon_color=ft.Colors.BLUE_600,
+                                            on_click=lambda e, appointment_id=consulta_id, patient_name=nome, amount=valor: abrir_edicao_valor(
+                                                appointment_id,
+                                                patient_name,
+                                                amount,
+                                            ),
+                                        ),
+                                    ],
+                                    spacing=0,
+                                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                                 ),
                             ],
                             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
                         ),
                     )
                 )
@@ -231,10 +436,14 @@ def build_agenda_page(page: ft.Page):
         dias_da_semana = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]
         cabecalho = ft.Row(
             controls=[
-                ft.Text(f"{calendar.month_name[mes_atual]} {ano_atual}", size=22, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_900),
+                ft.Text(
+                    f"{calendar.month_name[mes_atual]} {ano_atual}",
+                    size=18 if tela_pequena else 22,
+                    weight=ft.FontWeight.BOLD,
+                    color=ft.Colors.GREEN_900,
+                ),
             ],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-            expand=True,
         )
         dias_header = ft.Row(
             controls=[
@@ -245,8 +454,7 @@ def build_agenda_page(page: ft.Page):
                 )
                 for d in dias_da_semana
             ],
-            spacing=8,
-            expand=True,
+            spacing=2 if tela_pequena else 8,
         )
 
         rows = []
@@ -257,7 +465,7 @@ def build_agenda_page(page: ft.Page):
                 if item.get("day") == 0:
                     container = ft.Container(
                         expand=True,
-                        height=110,
+                        height=78 if tela_pequena else 110,
                         bgcolor=ft.Colors.GREY_50,
                         border_radius=12,
                     )
@@ -279,22 +487,41 @@ def build_agenda_page(page: ft.Page):
                     return ft.Colors.BLUE_700
 
                 content_controls = [
-                    ft.Text(str(data.day), size=15, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_900),
+                    ft.Text(
+                        str(data.day),
+                        size=13 if tela_pequena else 15,
+                        weight=ft.FontWeight.BOLD,
+                        color=ft.Colors.GREEN_900,
+                    ),
                 ]
                 if qtd:
-                    content_controls.append(ft.Text(f"{qtd} ag", size=11, color=ft.Colors.BLUE_700))
+                    content_controls.append(
+                        ft.Text(
+                            f"{qtd} ag",
+                            size=9 if tela_pequena else 11,
+                            color=ft.Colors.BLUE_700,
+                            max_lines=1,
+                        )
+                    )
                     if consultas_do_dia:
                         content_controls.append(
                             ft.Column(
                                 controls=[
                                     ft.Text(
                                         nome,
-                                        size=9,
+                                        size=8 if tela_pequena else 9,
                                         color=cor_por_status(status),
+                                        style=ft.TextStyle(
+                                            decoration=(
+                                                ft.TextDecoration.LINE_THROUGH
+                                                if str(status or "").strip().lower() == "cancelada"
+                                                else None
+                                            )
+                                        ),
                                         max_lines=1,
                                         overflow=ft.TextOverflow.ELLIPSIS,
                                     )
-                                    for _, _, status, nome in consultas_do_dia
+                                    for _, _, status, nome, _, _ in consultas_do_dia
                                 ],
                                 spacing=1,
                                 alignment=ft.MainAxisAlignment.START,
@@ -305,7 +532,8 @@ def build_agenda_page(page: ft.Page):
 
                 container = ft.Container(
                     expand=True,
-                    height=110,
+                    height=78 if tela_pequena else 110,
+                    padding=3 if tela_pequena else 8,
                     bgcolor=ft.Colors.WHITE if item["is_current_month"] else ft.Colors.GREY_50,
                     border_radius=12,
                     border=ft.Border.all(1, ft.Colors.GREY_200),
@@ -321,12 +549,17 @@ def build_agenda_page(page: ft.Page):
                     container.bgcolor = ft.Colors.BLUE_50
                     container.border = ft.Border.all(1, ft.Colors.BLUE_300)
                 cells.append(container)
-            rows.append(ft.Row(controls=cells, spacing=8, expand=True, vertical_alignment=ft.CrossAxisAlignment.START))
+            rows.append(
+                ft.Row(
+                    controls=cells,
+                    spacing=2 if tela_pequena else 8,
+                    vertical_alignment=ft.CrossAxisAlignment.START,
+                )
+            )
 
         return ft.Column(
             controls=[cabecalho, dias_header, *rows],
             spacing=12,
-            expand=True,
         )
 
     def mudar_mes(delta):
@@ -342,14 +575,25 @@ def build_agenda_page(page: ft.Page):
         ano_atual, mes_atual = novo_ano, novo_mes
         carregar_consultas()
 
-    def atualizar_calendario(e=None):
-        # Recarrega consultas e re-renderiza calendário do mês atual selecionado
-        carregar_consultas()
+    def atualizar_status_consultas(e=None):
+        try:
+            carregar_consultas()
+        except sqlite3.Error as erro:
+            status_operacao.value = f"Não foi possível atualizar os status: {erro}"
+            status_operacao.color = ft.Colors.RED_700
+            status_operacao.visible = True
+            page.update()
+            return
 
-    btn_atualizar = ft.ElevatedButton(
-        "Atualizar",
+        status_operacao.value = "Status das consultas do mês atualizados."
+        status_operacao.color = ft.Colors.GREEN_700
+        status_operacao.visible = True
+        page.update()
+
+    btn_atualizar = ft.Button(
+        "Atualizar status",
         icon=ft.Icons.REFRESH,
-        on_click=atualizar_calendario,
+        on_click=atualizar_status_consultas,
         style=ft.ButtonStyle(
             bgcolor=ft.Colors.GREEN_600,
             color=ft.Colors.WHITE,
@@ -388,27 +632,34 @@ def build_agenda_page(page: ft.Page):
                 content=ft.Column(
                     controls=[
                         ft.Text("Dados da consulta", size=15, weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_800),
-                        ft.Row(
+                        ft.ResponsiveRow(
                             controls=[
-                                ft.Container(expand=True, content=paciente_dropdown),
-                                horario_field,
+                                ft.Container(content=paciente_dropdown, col={"xs": 12, "sm": 8}),
+                                ft.Container(content=horario_field, col={"xs": 12, "sm": 4}),
                             ],
-                            spacing=12,
-                            vertical_alignment=ft.CrossAxisAlignment.END,
+                            spacing=10,
+                            run_spacing=4,
                         ),
+                        ft.Container(content=valor_field),
                         ft.Container(expand=True, content=status_dropdown),
                         form_status,
                     ],
                     spacing=12,
                 ),
             ),
-            ft.Row(
-                [
-                    ft.OutlinedButton("Cancelar", on_click=fechar_modal),
-                    ft.ElevatedButton("Salvar consulta", icon=ft.Icons.SAVE, on_click=salvar_consulta),
+            ft.ResponsiveRow(
+                controls=[
+                    ft.Container(
+                        content=ft.OutlinedButton("Cancelar", on_click=fechar_modal),
+                        col={"xs": 12, "sm": 6},
+                    ),
+                    ft.Container(
+                        content=ft.Button("Salvar consulta", icon=ft.Icons.SAVE, on_click=salvar_consulta),
+                        col={"xs": 12, "sm": 6},
+                    ),
                 ],
                 spacing=10,
-                alignment=ft.MainAxisAlignment.END,
+                run_spacing=8,
             ),
         ],
         spacing=12,
@@ -416,51 +667,70 @@ def build_agenda_page(page: ft.Page):
     modal_layer.content.content = modal_content
 
     top_bar = ft.Container(
-        padding=20,
-        content=ft.Row(
+        padding=12 if tela_pequena else 20,
+        content=ft.Column(
             controls=[
-                ft.Column(controls=[ft.Text("Agendamentos", size=28, weight=ft.FontWeight.BOLD), ft.Text("Selecione um dia para agendar uma consulta", color=ft.Colors.GREY_700)], spacing=2),
-                ft.Row([btn_mes_anterior, btn_mes_seguinte, btn_atualizar], spacing=6),
+                ft.Column(
+                    controls=[
+                        ft.Text(
+                            "Agendamentos",
+                            size=23 if tela_pequena else 28,
+                            weight=ft.FontWeight.BOLD,
+                        ),
+                        ft.Text(
+                            "Selecione um dia para agendar uma consulta",
+                            color=ft.Colors.GREY_700,
+                        ),
+                    ],
+                    spacing=2,
+                ),
+                ft.Row(
+                    [btn_mes_anterior, btn_mes_seguinte, btn_atualizar],
+                    spacing=6,
+                    alignment=ft.MainAxisAlignment.END,
+                ),
             ],
-            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            spacing=8,
         ),
     )
 
     content = ft.Container(
         expand=True,
-        padding=10,
+        padding=8 if tela_pequena else 10,
         content=ft.Column(
             expand=True,
+            scroll=ft.ScrollMode.AUTO,
             controls=[
                 top_bar,
                 ft.Container(
-                    expand=True,
-                    padding=24,
+                    padding=12 if tela_pequena else 24,
                     bgcolor=ft.Colors.WHITE,
                     border_radius=20,
                     border=ft.Border.all(1, ft.Colors.GREY_200),
                     shadow=ft.BoxShadow(blur_radius=12, color=ft.Colors.GREY_200, offset=ft.Offset(0, 3), spread_radius=0),
-                    content=ft.Row(
-                        expand=True,
+                    content=ft.ResponsiveRow(
                         controls=[
-                            ft.Container(expand=1, content=calendar_view),
                             ft.Container(
-                                width=320,
-                                padding=16,
+                                content=calendar_view,
+                                col={"xs": 12, "lg": 8, "xl": 9},
+                            ),
+                            ft.Container(
+                                padding=12 if tela_pequena else 16,
                                 bgcolor=ft.Colors.GREY_50,
                                 border_radius=16,
                                 content=ft.Column(
-                                    expand=True,
                                     controls=[
                                         ft.Text("Consultas do mês", size=18, weight=ft.FontWeight.BOLD),
+                                        status_operacao,
                                         lista_consultas,
                                     ],
                                     spacing=12,
                                 ),
+                                col={"xs": 12, "lg": 4, "xl": 3},
                             ),
                         ],
                         spacing=20,
-                        vertical_alignment=ft.CrossAxisAlignment.START,
+                        run_spacing=20,
                     ),
                 ),
             ],

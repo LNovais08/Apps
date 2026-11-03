@@ -15,11 +15,21 @@ def main(page: ft.Page):
     page.theme_mode = ft.ThemeMode.LIGHT
     page.padding = 0
     page.spacing = 0
-    page.window.resizable = False
-    page.window.maximized = True
+    if page.platform in (
+        ft.PagePlatform.LINUX,
+        ft.PagePlatform.MACOS,
+        ft.PagePlatform.WINDOWS,
+    ):
+        page.window.resizable = True
+        page.window.maximized = True
 
+    notificacoes_android = page.platform == ft.PagePlatform.ANDROID
     status_notificacoes = ft.Text(
-        "Notificações ainda não ativadas.",
+        (
+            "Notificações ainda não ativadas."
+            if notificacoes_android
+            else "Notificações disponíveis apenas no app Android."
+        ),
         size=13,
         color=ft.Colors.GREY_700,
     )
@@ -30,6 +40,8 @@ def main(page: ft.Page):
         dense=True,
         border_radius=10,
     )
+    pagina_conteudo = ft.Container(expand=True)
+    pagina_atual = "dashboard"
 
     def ao_registrar_dispositivo(evento: FirebaseMessagingRegisteredEvent):
         status_notificacoes.value = "Este celular foi registrado para receber notificações."
@@ -46,13 +58,23 @@ def main(page: ft.Page):
         status_notificacoes.color = ft.Colors.BLUE_700
         page.update()
 
-    servico_notificacoes = FirebaseMessaging(
-        on_registered=ao_registrar_dispositivo,
-        on_error=ao_falhar_registro,
-        on_notification=ao_receber_notificacao,
+    servico_notificacoes = (
+        FirebaseMessaging(
+            on_registered=ao_registrar_dispositivo,
+            on_error=ao_falhar_registro,
+            on_notification=ao_receber_notificacao,
+        )
+        if notificacoes_android
+        else None
     )
 
     async def ativar_notificacoes(e=None):
+        if servico_notificacoes is None:
+            status_notificacoes.value = "Notificações disponíveis apenas no app Android."
+            status_notificacoes.color = ft.Colors.GREY_700
+            page.update()
+            return
+
         status_notificacoes.value = "Solicitando permissão e registrando este celular..."
         status_notificacoes.color = ft.Colors.BLUE_700
         page.update()
@@ -64,100 +86,157 @@ def main(page: ft.Page):
             page.update()
 
     def navegar_pagina(destino: str):
+        nonlocal pagina_atual
+        pagina_atual = destino
         if destino == "agenda":
             pagina_conteudo.content = build_agenda_page(page)
         elif destino == "pacientes":
             pagina_conteudo.content = build_pacientes_page(page)
         else:
             pagina_conteudo.content = build_dashboard_page(page)
+        indice = {"dashboard": 0, "agenda": 1, "pacientes": 2}[destino]
+        navigation_bar.selected_index = indice
+        navigation_bar.update()
         page.update()
 
     sidebar = ft.Container(
-        width=page.width * 0.30,
+        width=248,
         bgcolor=ft.Colors.GREEN_600,
-        padding=25,
-        alignment=ft.Alignment.CENTER_LEFT,
+        padding=20,
         content=ft.Column(
             controls=[
                 ft.Container(
                     content=ft.Image(
-                        src="img/logoOficial.png",
-                        width=220,
-                        height=220,
+                        src="Sistemas_Python/Agendamentos/img/logoOficial.png",
+                        width=330,
+                        height=250,
                     ),
                     alignment=ft.Alignment.CENTER,
                 ),
-
                 ft.Text(
-                    "Clínica Odontológica",
-                    size=32,
+                    "Agendamentos",
+                    size=25,
                     weight=ft.FontWeight.BOLD,
                     color=ft.Colors.WHITE,
+                    text_align=ft.TextAlign.CENTER,
                 ),
-
                 ft.Text(
                     "Painel administrativo",
-                    size=20,
+                    size=16,
                     color=ft.Colors.GREEN_100,
+                    text_align=ft.TextAlign.CENTER,
                 ),
-
                 ft.Divider(color=ft.Colors.GREEN_800),
-
-                ft.Container(height=12),
-
                 ft.TextButton(
                     content=ft.Text("Dashboard", size=18),
                     icon=ft.Icons.DASHBOARD,
                     on_click=lambda e: navegar_pagina("dashboard"),
                     style=ft.ButtonStyle(
-                        color=ft.Colors.WHITE
+                        color=ft.Colors.WHITE,
+                        alignment=ft.Alignment.CENTER_LEFT,
                     ),
                 ),
-
                 ft.TextButton(
                     content=ft.Text("Agendamentos", size=18),
                     icon=ft.Icons.CALENDAR_MONTH,
                     on_click=lambda e: navegar_pagina("agenda"),
                     style=ft.ButtonStyle(
-                        color=ft.Colors.WHITE
+                        color=ft.Colors.WHITE,
+                        alignment=ft.Alignment.CENTER_LEFT,
                     ),
                 ),
-
                 ft.TextButton(
                     content=ft.Text("Pacientes", size=18),
                     icon=ft.Icons.PERSON,
                     on_click=lambda e: navegar_pagina("pacientes"),
                     style=ft.ButtonStyle(
-                        color=ft.Colors.WHITE
+                        color=ft.Colors.WHITE,
+                        alignment=ft.Alignment.CENTER_LEFT,
                     ),
                 ),
             ],
-
-            spacing=20,
+            spacing=12,
             alignment=ft.MainAxisAlignment.START,
-            horizontal_alignment=ft.CrossAxisAlignment.START,
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         ),
     )
 
-    pagina_conteudo = ft.Container(expand=True)
+    navigation_rail = ft.Container(
+        width=78,
+        bgcolor=ft.Colors.GREEN_600,
+        padding=8,
+        content=ft.Column(
+            controls=[
+                ft.IconButton(
+                    ft.Icons.DASHBOARD,
+                    tooltip="Dashboard",
+                    icon_color=ft.Colors.WHITE,
+                    on_click=lambda e: navegar_pagina("dashboard"),
+                ),
+                ft.IconButton(
+                    ft.Icons.CALENDAR_MONTH,
+                    tooltip="Agendamentos",
+                    icon_color=ft.Colors.WHITE,
+                    on_click=lambda e: navegar_pagina("agenda"),
+                ),
+                ft.IconButton(
+                    ft.Icons.PERSON,
+                    tooltip="Pacientes",
+                    icon_color=ft.Colors.WHITE,
+                    on_click=lambda e: navegar_pagina("pacientes"),
+                ),
+            ],
+            spacing=12,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        ),
+    )
+
+    navigation_bar = ft.NavigationBar(
+        destinations=[
+            ft.NavigationBarDestination(
+                icon=ft.Icons.DASHBOARD,
+                label="Dashboard",
+            ),
+            ft.NavigationBarDestination(
+                icon=ft.Icons.CALENDAR_MONTH,
+                label="Agenda",
+            ),
+            ft.NavigationBarDestination(
+                icon=ft.Icons.PERSON,
+                label="Pacientes",
+            ),
+        ],
+        selected_index=0,
+        on_change=lambda e: navegar_pagina(
+            ("dashboard", "agenda", "pacientes")[e.control.selected_index]
+        ),
+    )
 
     conteudo_principal = ft.Container(
         expand=True,
-        padding=20,
+        padding=ft.Padding.symmetric(horizontal=16, vertical=12),
         bgcolor=ft.Colors.WHITE,
         content=ft.Column(
             expand=True,
             controls=[
-                ft.Row(
+                ft.ResponsiveRow(
                     controls=[
-                        api_url_field,
-                        ft.ElevatedButton(
-                            "Ativar notificações",
-                            icon=ft.Icons.NOTIFICATIONS_ACTIVE,
-                            on_click=ativar_notificacoes,
+                        ft.Container(
+                            content=api_url_field,
+                            col={"xs": 12, "md": 8},
+                        ),
+                        ft.Container(
+                            content=ft.Button(
+                                "Ativar notificações",
+                                icon=ft.Icons.NOTIFICATIONS_ACTIVE,
+                                on_click=ativar_notificacoes,
+                                disabled=not notificacoes_android,
+                            ),
+                            col={"xs": 12, "md": 4},
                         ),
                     ],
-                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    spacing=10,
+                    run_spacing=6,
                 ),
                 status_notificacoes,
                 ft.Divider(height=1, color=ft.Colors.GREY_200),
@@ -167,15 +246,35 @@ def main(page: ft.Page):
         ),
     )
 
+    area_principal = ft.Row(
+        controls=[sidebar, navigation_rail, conteudo_principal],
+        spacing=0,
+        expand=True,
+        vertical_alignment=ft.CrossAxisAlignment.STRETCH,
+    )
+
+    def ajustar_navegacao(e=None):
+        largura = page.width or 1200
+        sidebar.visible = largura >= 900
+        navigation_rail.visible = 600 <= largura < 900
+        navigation_bar.visible = largura < 600
+        conteudo_principal.padding = (
+            ft.Padding.symmetric(horizontal=10, vertical=8)
+            if largura < 600
+            else ft.Padding.symmetric(horizontal=20, vertical=16)
+        )
+        page.update()
+
     page.add(
-        ft.Row(
-            controls=[sidebar, conteudo_principal],
-            spacing=0,
+        ft.Column(
             expand=True,
-            vertical_alignment=ft.CrossAxisAlignment.START,
+            spacing=0,
+            controls=[area_principal, navigation_bar],
         )
     )
 
+    page.on_resize = ajustar_navegacao
+    ajustar_navegacao()
     navegar_pagina("dashboard")
 
 

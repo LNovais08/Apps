@@ -1,3 +1,4 @@
+import math
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -14,16 +15,34 @@ def buscar_pacientes_agenda():
         return conexao.execute("SELECT id, nome FROM pacientes ORDER BY nome").fetchall()
 
 
-def inserir_consulta(paciente_id, data_consulta, horario, status="PENDENTE"):
+def inserir_consulta(paciente_id, data_consulta, horario, valor, status="PENDENTE"):
+    valor = float(valor)
+    if not math.isfinite(valor) or valor < 0:
+        raise ValueError("O valor da consulta deve ser um número não negativo.")
+
     ensure_schema()
     with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
         conexao.execute(
             """
-            INSERT INTO consultas (paciente_id, data_consulta, horario, status)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO consultas (paciente_id, data_consulta, horario, valor, status)
+            VALUES (?, ?, ?, ?, ?)
             """,
-            (paciente_id, data_consulta, horario, status),
+            (paciente_id, data_consulta, horario, valor, status),
         )
+
+
+def atualizar_valor_consulta(consulta_id: int, valor: float) -> bool:
+    valor = float(valor)
+    if not math.isfinite(valor) or valor < 0:
+        raise ValueError("O valor da consulta deve ser um número não negativo.")
+
+    ensure_schema()
+    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
+        cursor = conexao.execute(
+            "UPDATE consultas SET valor = ? WHERE id = ?",
+            (valor, consulta_id),
+        )
+        return cursor.rowcount > 0
 
 
 def buscar_consultas_do_mes(ano, mes):
@@ -31,7 +50,7 @@ def buscar_consultas_do_mes(ano, mes):
     with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
         return conexao.execute(
             """
-        SELECT c.data_consulta, c.horario, c.status, p.nome
+        SELECT c.data_consulta, c.horario, c.status, p.nome, c.id, c.valor
         FROM consultas c
         JOIN pacientes p ON p.id = c.paciente_id
         WHERE strftime('%Y', c.data_consulta) = ?
@@ -40,6 +59,41 @@ def buscar_consultas_do_mes(ano, mes):
         """,
             (str(ano), f"{mes:02d}"),
         ).fetchall()
+
+
+def buscar_arrecadacao_por_dia(ano: int, mes: int):
+    ensure_schema()
+    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
+        return conexao.execute(
+            """
+            SELECT
+                data_consulta,
+                COALESCE(SUM(valor), 0),
+                COUNT(*),
+                COUNT(valor)
+            FROM consultas
+            WHERE strftime('%Y', data_consulta) = ?
+              AND strftime('%m', data_consulta) = ?
+            GROUP BY data_consulta
+            ORDER BY data_consulta
+            """,
+            (str(ano), f"{mes:02d}"),
+        ).fetchall()
+
+
+def atualizar_status_consulta(consulta_id: int, status: str) -> bool:
+    status_normalizado = status.strip().upper()
+    status_permitidos = {"PENDENTE", "CONFIRMADA", "ATENDIDA", "CANCELADA"}
+    if status_normalizado not in status_permitidos:
+        raise ValueError(f"Status de consulta inválido: {status}")
+
+    ensure_schema()
+    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
+        cursor = conexao.execute(
+            "UPDATE consultas SET status = ? WHERE id = ?",
+            (status_normalizado, consulta_id),
+        )
+        return cursor.rowcount > 0
 
 
 def buscar_consultas_do_dia(data_consulta: str):
@@ -145,11 +199,17 @@ def ensure_schema(db_path: Path | None = None):
                 paciente_id INTEGER NOT NULL,
                 data_consulta TEXT NOT NULL,
                 horario TEXT NOT NULL,
+                valor REAL,
                 status TEXT NOT NULL DEFAULT 'PENDENTE',
                 FOREIGN KEY (paciente_id) REFERENCES pacientes(id)
             )
             """
         )
+        colunas_consultas = [
+            coluna[1] for coluna in cursor.execute("PRAGMA table_info(consultas)")
+        ]
+        if "valor" not in colunas_consultas:
+            cursor.execute("ALTER TABLE consultas ADD COLUMN valor REAL")
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS dispositivos (

@@ -14,7 +14,7 @@ A API usa Firebase Cloud Messaging (FCM) para enviar um push separado para cada 
 
 O app Android Firebase registrado tem o identificador `br.com.lnovais.agendamentos`, que já foi configurado como `bundle_id` em `pyproject.toml`. O arquivo `Firebase/google-services.json` também corresponde a esse identificador. Se o ID for alterado, será necessário cadastrar um novo app Android no Firebase e baixar o arquivo de configuração correspondente.
 
-O serviço Flutter local em `extensions/flet_firebase_messaging` implementa Firebase Messaging, solicita a permissão Android e cria uma sessão anônima do Firebase. Para executar o app durante o desenvolvimento, instale a extensão no ambiente virtual, a partir desta pasta, com `pip install -e extensions/flet_firebase_messaging`. O build Flet utiliza o caminho configurado em `pyproject.toml`.
+O serviço Flutter local em `extensions/flet_firebase_messaging` implementa Firebase Messaging, solicita a permissão Android e cria uma sessão anônima do Firebase. Para executar o app durante o desenvolvimento, instale a extensão no ambiente virtual, a partir desta pasta, com `pip install -e extensions/flet_firebase_messaging`. O build Flet utiliza o caminho configurado em `pyproject.toml`. Como a extensão inclui código Dart nativo, teste-a com `flet debug android -d <device-id>` ou compile o APK com `flet build apk`; o cliente padrão de `flet run` não inclui a extensão. No desktop, a interface funciona, mas o recurso de notificações fica desativado.
 
 Ao pressionar **Ativar notificações**, informe no campo do app a URL HTTPS pública da API. O app cadastra o Firebase Installation ID (FID) e o renova no servidor quando o Firebase emitir um novo registro. Antes disso, habilite o provedor Anonymous em Firebase Authentication.
 

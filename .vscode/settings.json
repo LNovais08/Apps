@@ -1,5 +1,10 @@
 {
+  "python.defaultInterpreterPath": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
   "python.analysis.extraPaths": [
     "${workspaceFolder}/Sistemas_Python/Agendamentos/extensions/flet_firebase_messaging/src"
-  ]
+  ],
+  "code-runner.ignoreSelection": true,
+  "code-runner.executorMap": {
+    "python": "& \"$pythonPath\" -u \"$fullFileName\""
+  }
 }
