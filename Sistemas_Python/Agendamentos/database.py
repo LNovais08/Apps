@@ -112,19 +112,39 @@ def buscar_consultas_do_dia(data_consulta: str):
         ).fetchall()
 
 
-def registrar_dispositivo(fid: str, nome: str | None = None):
+def registrar_dispositivo(
+    fcm_token: str,
+    installation_id: str,
+    nome: str | None = None,
+):
+    if not fcm_token.strip() or not installation_id.strip():
+        raise ValueError("O token FCM e o identificador do dispositivo são obrigatórios.")
+
     ensure_schema()
     with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
         conexao.execute(
             """
-            INSERT INTO dispositivos (token, nome, atualizado_em, tipo_identificador)
-            VALUES (?, ?, CURRENT_TIMESTAMP, 'firebase_installation_id')
-            ON CONFLICT(token) DO UPDATE SET
+            UPDATE dispositivos
+            SET installation_id = ?
+            WHERE token = ?
+              AND tipo_identificador = 'legacy_unknown'
+              AND installation_id IS NULL
+            """,
+            (installation_id.strip(), installation_id.strip()),
+        )
+        conexao.execute(
+            """
+            INSERT INTO dispositivos (
+                token, nome, atualizado_em, tipo_identificador, installation_id
+            )
+            VALUES (?, ?, CURRENT_TIMESTAMP, 'fcm_token', ?)
+            ON CONFLICT(installation_id) WHERE installation_id IS NOT NULL DO UPDATE SET
+                token = excluded.token,
                 nome = excluded.nome,
-                tipo_identificador = 'firebase_installation_id',
+                tipo_identificador = 'fcm_token',
                 atualizado_em = CURRENT_TIMESTAMP
             """,
-            (fid, nome),
+            (fcm_token.strip(), nome, installation_id.strip()),
         )
 
 
@@ -132,11 +152,20 @@ def buscar_dispositivos():
     ensure_schema()
     with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
         return conexao.execute(
-            "SELECT token FROM dispositivos WHERE tipo_identificador = 'firebase_installation_id' ORDER BY id"
+            "SELECT token FROM dispositivos WHERE tipo_identificador = 'fcm_token' ORDER BY id"
         ).fetchall()
 
 
-def notificacao_ja_enviada(consulta_id: int, fid: str, data_envio: date):
+def remover_dispositivo(fcm_token: str):
+    ensure_schema()
+    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
+        conexao.execute(
+            "DELETE FROM dispositivos WHERE token = ? AND tipo_identificador = 'fcm_token'",
+            (fcm_token,),
+        )
+
+
+def notificacao_ja_enviada(consulta_id: int, fcm_token: str, data_envio: date):
     ensure_schema()
     with sqlite3.connect(_get_db_path()) as conexao:
         return conexao.execute(
@@ -144,11 +173,11 @@ def notificacao_ja_enviada(consulta_id: int, fid: str, data_envio: date):
             SELECT 1 FROM notificacoes_enviadas
             WHERE consulta_id = ? AND token = ? AND data_envio = ?
             """,
-            (consulta_id, fid, data_envio.isoformat()),
+            (consulta_id, fcm_token, data_envio.isoformat()),
         ).fetchone() is not None
 
 
-def marcar_notificacao_enviada(consulta_id: int, fid: str, data_envio: date):
+def marcar_notificacao_enviada(consulta_id: int, fcm_token: str, data_envio: date):
     ensure_schema()
     with sqlite3.connect(_get_db_path()) as conexao:
         conexao.execute(
@@ -156,7 +185,7 @@ def marcar_notificacao_enviada(consulta_id: int, fid: str, data_envio: date):
             INSERT OR IGNORE INTO notificacoes_enviadas (consulta_id, token, data_envio)
             VALUES (?, ?, ?)
             """,
-            (consulta_id, fid, data_envio.isoformat()),
+            (consulta_id, fcm_token, data_envio.isoformat()),
         )
 
 
@@ -217,7 +246,8 @@ def ensure_schema(db_path: Path | None = None):
                 token TEXT NOT NULL UNIQUE,
                 nome TEXT,
                 atualizado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                tipo_identificador TEXT NOT NULL DEFAULT 'fcm_token'
+                tipo_identificador TEXT NOT NULL DEFAULT 'fcm_token',
+                installation_id TEXT
             )
             """
         )
@@ -226,8 +256,25 @@ def ensure_schema(db_path: Path | None = None):
         ]
         if "tipo_identificador" not in colunas_dispositivos:
             cursor.execute(
-                "ALTER TABLE dispositivos ADD COLUMN tipo_identificador TEXT NOT NULL DEFAULT 'fcm_token'"
+                "ALTER TABLE dispositivos ADD COLUMN tipo_identificador TEXT NOT NULL DEFAULT 'legacy_unknown'"
             )
+        if "installation_id" not in colunas_dispositivos:
+            cursor.execute("ALTER TABLE dispositivos ADD COLUMN installation_id TEXT")
+        cursor.execute(
+            """
+            UPDATE dispositivos
+            SET installation_id = token
+            WHERE tipo_identificador = 'firebase_installation_id'
+              AND installation_id IS NULL
+            """
+        )
+        cursor.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_dispositivos_installation_id
+            ON dispositivos (installation_id)
+            WHERE installation_id IS NOT NULL
+            """
+        )
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS notificacoes_enviadas (

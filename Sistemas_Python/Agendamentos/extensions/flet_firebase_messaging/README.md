@@ -1,7 +1,7 @@
 # flet-firebase-messaging
 
-Local Android Flet service used by the Agendamentos app to register the Firebase
-Installation ID (FID) with its API and report foreground notifications.
+Local Android Flet service used by the Agendamentos app to register its current
+Firebase Cloud Messaging (FCM) token and report foreground notifications.
 
 ## Requirements
 
@@ -9,8 +9,10 @@ Installation ID (FID) with its API and report foreground notifications.
 - Android app configured with Firebase; enable the Anonymous sign-in provider
 - A public HTTPS URL for the Agendamentos API
 
-The service sends the FID and Firebase anonymous ID token to `POST /devices`.
-It does not embed or send the API's administrative key.
+The service sends the FID (as a stable installation identifier), current FCM
+token, and Firebase anonymous ID token to `POST /devices`. FCM token refreshes
+update the existing installation's token. It does not embed or send the API's
+administrative key.
 
 ## Development
 

@@ -12,6 +12,7 @@ from database import (
     buscar_dispositivos,
     marcar_notificacao_enviada,
     notificacao_ja_enviada,
+    remover_dispositivo,
 )
 
 logger = logging.getLogger(__name__)
@@ -37,16 +38,16 @@ def enviar_notificacoes_do_dia(data_consulta: date | None = None) -> dict:
     timezone = ZoneInfo(os.getenv("TIMEZONE", "America/Sao_Paulo"))
     hoje = data_consulta or datetime.now(timezone).date()
     consultas = buscar_consultas_do_dia(hoje.isoformat())
-    fids = [registro[0] for registro in buscar_dispositivos()]
+    tokens = [registro[0] for registro in buscar_dispositivos()]
 
-    resultado = {"data": hoje.isoformat(), "consultas": len(consultas), "dispositivos": len(fids), "enviadas": 0, "falhas": 0, "ignoradas": 0}
-    if not consultas or not fids:
+    resultado = {"data": hoje.isoformat(), "consultas": len(consultas), "dispositivos": len(tokens), "enviadas": 0, "falhas": 0, "ignoradas": 0}
+    if not consultas or not tokens:
         return resultado
 
     app = _firebase_app()
     for consulta_id, data, horario, _status, _nome in consultas:
-        for fid in fids:
-            if notificacao_ja_enviada(consulta_id, fid, hoje):
+        for token in tokens:
+            if notificacao_ja_enviada(consulta_id, token, hoje):
                 resultado["ignoradas"] += 1
                 continue
             message = messaging.Message(
@@ -55,12 +56,19 @@ def enviar_notificacoes_do_dia(data_consulta: date | None = None) -> dict:
                     body=f"Você tem uma consulta às {horario}.",
                 ),
                 data={"consulta_id": str(consulta_id), "data_consulta": data},
-                fid=fid,
+                token=token,
             )
             try:
                 messaging.send(message, app=app)
-                marcar_notificacao_enviada(consulta_id, fid, hoje)
+                marcar_notificacao_enviada(consulta_id, token, hoje)
                 resultado["enviadas"] += 1
+            except (messaging.UnregisteredError, messaging.SenderIdMismatchError):
+                logger.warning(
+                    "Removendo token FCM inválido ou incompatível para consulta %s",
+                    consulta_id,
+                )
+                remover_dispositivo(token)
+                resultado["falhas"] += 1
             except Exception:
                 logger.exception("Falha ao enviar notificação para consulta %s", consulta_id)
                 resultado["falhas"] += 1

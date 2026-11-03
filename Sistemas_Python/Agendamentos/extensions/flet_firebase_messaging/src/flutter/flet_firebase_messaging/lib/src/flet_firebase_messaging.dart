@@ -11,9 +11,12 @@ import 'package:http/http.dart' as http;
 
 class FirebaseMessagingService extends FletService {
   StreamSubscription<String>? _installationSubscription;
+  StreamSubscription<String>? _tokenSubscription;
   StreamSubscription<fcm.RemoteMessage>? _messageSubscription;
   String? _apiUrl;
   String? _registeredFid;
+  String? _registeredToken;
+  Future<void> _registrationQueue = Future<void>.value();
 
   FirebaseMessagingService({required super.control});
 
@@ -56,22 +59,38 @@ class FirebaseMessagingService extends FletService {
       throw StateError("A permissão para notificações foi negada.");
     }
 
-    final fid = await FirebaseInstallations.instance.getId();
-    await _registerFid(fid);
     _listenForUpdates();
+    await _registerDevice();
   }
 
-  Future<void> _registerFid(String fid) async {
-    if (fid == _registeredFid) {
-      return;
-    }
+  Future<void> _registerDevice([String? refreshedToken]) {
+    final registration = _registrationQueue
+        .catchError((Object _) {})
+        .then((_) => _registerDeviceNow(refreshedToken));
+    _registrationQueue = registration;
+    return registration;
+  }
 
+  Future<void> _registerDeviceNow([String? refreshedToken]) async {
     final apiUrl = _apiUrl;
     if (apiUrl == null) {
       return;
     }
 
-    final user = FirebaseAuth.instance.currentUser ??
+    final fid = await FirebaseInstallations.instance.getId();
+    final token =
+        refreshedToken ?? await fcm.FirebaseMessaging.instance.getToken();
+    if (token == null || token.isEmpty) {
+      throw StateError(
+        "O Firebase não retornou um token FCM para este dispositivo.",
+      );
+    }
+    if (fid == _registeredFid && token == _registeredToken) {
+      return;
+    }
+
+    final user =
+        FirebaseAuth.instance.currentUser ??
         (await FirebaseAuth.instance.signInAnonymously()).user;
     if (user == null) {
       throw StateError("Não foi possível criar a sessão anônima do Firebase.");
@@ -91,7 +110,7 @@ class FirebaseMessagingService extends FletService {
             "Authorization": "Bearer $idToken",
             "Content-Type": "application/json",
           },
-          body: jsonEncode({"fid": fid}),
+          body: jsonEncode({"fid": fid, "fcm_token": token}),
         )
         .timeout(const Duration(seconds: 20));
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -102,31 +121,37 @@ class FirebaseMessagingService extends FletService {
     }
 
     _registeredFid = fid;
+    _registeredToken = token;
     control.triggerEvent("registered", {"fid": fid});
   }
 
   void _listenForUpdates() {
-    _messageSubscription ??= fcm.FirebaseMessaging.onMessage.listen(
-      (message) {
-        control.triggerEvent("notification", {
-          "title": message.notification?.title,
-          "body": message.notification?.body,
-        });
-      },
-      onError: (Object error) => _emitError(error),
-    );
-
-    _installationSubscription ??=
-        FirebaseInstallations.instance.onIdChange.listen(
-      (fid) {
+    _tokenSubscription ??= fcm.FirebaseMessaging.instance.onTokenRefresh.listen(
+      (token) {
         unawaited(
-          _registerFid(fid).catchError((Object error) {
+          _registerDevice(token).catchError((Object error) {
             _emitError(error);
           }),
         );
       },
       onError: (Object error) => _emitError(error),
     );
+
+    _messageSubscription ??= fcm.FirebaseMessaging.onMessage.listen((message) {
+      control.triggerEvent("notification", {
+        "title": message.notification?.title,
+        "body": message.notification?.body,
+      });
+    }, onError: (Object error) => _emitError(error));
+
+    _installationSubscription ??= FirebaseInstallations.instance.onIdChange
+        .listen((_) {
+          unawaited(
+            _registerDevice().catchError((Object error) {
+              _emitError(error);
+            }),
+          );
+        }, onError: (Object error) => _emitError(error));
   }
 
   void _emitError(Object error) {
@@ -139,6 +164,7 @@ class FirebaseMessagingService extends FletService {
     control.removeInvokeMethodListener(_invokeMethod);
     unawaited(_messageSubscription?.cancel() ?? Future<void>.value());
     unawaited(_installationSubscription?.cancel() ?? Future<void>.value());
+    unawaited(_tokenSubscription?.cancel() ?? Future<void>.value());
     super.dispose();
   }
 }

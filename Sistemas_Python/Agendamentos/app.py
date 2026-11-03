@@ -1,3 +1,5 @@
+import asyncio
+
 import flet as ft
 from flet_firebase_messaging import (
     FirebaseMessaging,
@@ -5,13 +7,14 @@ from flet_firebase_messaging import (
     FirebaseMessagingNotificationEvent,
     FirebaseMessagingRegisteredEvent,
 )
+from auth_client import FirebaseAuthClient, FirebaseAuthError
 from Pages.agenda import build_agenda_page
 from Pages.dashboard import build_dashboard_page
 from Pages.pacientes import build_pacientes_page
 
 
 def main(page: ft.Page):
-    page.title = "Agendamentos"
+    page.title = "Meu Consultório"
     page.theme_mode = ft.ThemeMode.LIGHT
     page.padding = 0
     page.spacing = 0
@@ -38,10 +41,43 @@ def main(page: ft.Page):
         hint_text="https://sua-api.exemplo.com",
         expand=True,
         dense=True,
-        border_radius=10,
+        border=ft.OutlineInputBorder(border_radius=10),
+        read_only=True,
+    )
+    cliente_autenticacao = FirebaseAuthClient()
+    try:
+        url_api_configurada = cliente_autenticacao.api_base_url()
+    except FirebaseAuthError as erro:
+        url_api_configurada = ""
+        status_configuracao_api = str(erro)
+    else:
+        status_configuracao_api = f"API configurada: {url_api_configurada}"
+    api_url_display = ft.Text(
+        status_configuracao_api,
+        size=13,
+        color=ft.Colors.GREY_700 if url_api_configurada else ft.Colors.RED_700,
+        selectable=True,
+    )
+    email_login = ft.TextField(
+        label="E-mail",
+        keyboard_type=ft.KeyboardType.EMAIL,
+        border=ft.OutlineInputBorder(border_radius=10),
+    )
+    senha_login = ft.TextField(
+        label="Senha",
+        password=True,
+        can_reveal_password=True,
+        border=ft.OutlineInputBorder(border_radius=10),
+    )
+    status_login = ft.Text(size=13, color=ft.Colors.RED_700)
+    botao_entrar = ft.Button(
+        "Entrar",
+        icon=ft.Icons.LOGIN,
+        disabled=not url_api_configurada,
     )
     pagina_conteudo = ft.Container(expand=True)
     pagina_atual = "dashboard"
+    sessao_iniciada = False
 
     def ao_registrar_dispositivo(evento: FirebaseMessagingRegisteredEvent):
         status_notificacoes.value = "Este celular foi registrado para receber notificações."
@@ -98,6 +134,91 @@ def main(page: ft.Page):
         navigation_bar.selected_index = indice
         navigation_bar.update()
         page.update()
+
+    async def entrar(e=None):
+        nonlocal sessao_iniciada
+        url = url_api_configurada
+        email = email_login.value or ""
+        senha = senha_login.value or ""
+        if not url:
+            status_login.value = status_configuracao_api
+            status_login.color = ft.Colors.RED_700
+            page.update()
+            return
+        botao_entrar.disabled = True
+        status_login.value = "Validando sua conta..."
+        status_login.color = ft.Colors.BLUE_700
+        page.update()
+        try:
+            await asyncio.to_thread(cliente_autenticacao.sign_in, email, senha)
+            await asyncio.to_thread(
+                cliente_autenticacao.verify_administrator,
+                url,
+            )
+        except FirebaseAuthError as erro:
+            cliente_autenticacao.sign_out()
+            senha_login.value = ""
+            status_login.value = str(erro)
+            status_login.color = ft.Colors.RED_700
+        else:
+            senha_login.value = ""
+            api_url_field.value = url.strip().rstrip("/")
+            api_url_field.read_only = True
+            sessao_iniciada = True
+            page.controls.clear()
+            page.add(aplicativo)
+            ajustar_navegacao()
+            navegar_pagina("dashboard")
+        finally:
+            botao_entrar.disabled = False
+            page.update()
+
+    async def recuperar_senha(e=None):
+        email = email_login.value or ""
+        status_login.value = "Solicitando recuperação de senha..."
+        status_login.color = ft.Colors.BLUE_700
+        page.update()
+        try:
+            await asyncio.to_thread(
+                cliente_autenticacao.send_password_reset,
+                email,
+            )
+        except FirebaseAuthError as erro:
+            status_login.value = str(erro)
+            status_login.color = ft.Colors.RED_700
+        else:
+            status_login.value = (
+                "Se este e-mail estiver cadastrado, você receberá as instruções "
+                "de recuperação."
+            )
+            status_login.color = ft.Colors.GREEN_700
+        page.update()
+
+    botao_entrar.on_click = entrar
+
+    async def encerrar_sessao(e=None):
+        nonlocal sessao_iniciada
+        mensagem = "Sessão encerrada."
+        try:
+            await asyncio.to_thread(
+                cliente_autenticacao.sign_out,
+                api_url_field.value,
+            )
+        except FirebaseAuthError as erro:
+            mensagem = str(erro)
+        finally:
+            sessao_iniciada = False
+            api_url_field.value = ""
+            api_url_field.read_only = False
+            status_login.value = mensagem
+            status_login.color = (
+                ft.Colors.GREEN_700
+                if mensagem == "Sessão encerrada."
+                else ft.Colors.RED_700
+            )
+            page.controls.clear()
+            page.add(tela_login)
+            page.update()
 
     sidebar = ft.Container(
         width=248,
@@ -232,7 +353,15 @@ def main(page: ft.Page):
                                 on_click=ativar_notificacoes,
                                 disabled=not notificacoes_android,
                             ),
-                            col={"xs": 12, "md": 4},
+                            col={"xs": 8, "md": 3},
+                        ),
+                        ft.Container(
+                            content=ft.TextButton(
+                                "Sair",
+                                icon=ft.Icons.LOGOUT,
+                                on_click=encerrar_sessao,
+                            ),
+                            col={"xs": 4, "md": 1},
                         ),
                     ],
                     spacing=10,
@@ -253,7 +382,65 @@ def main(page: ft.Page):
         vertical_alignment=ft.CrossAxisAlignment.STRETCH,
     )
 
+    aplicativo = ft.Column(
+        expand=True,
+        spacing=0,
+        controls=[area_principal, navigation_bar],
+    )
+
+    tela_login = ft.Container(
+        expand=True,
+        alignment=ft.Alignment.CENTER,
+        padding=24,
+        content=ft.Container(
+            width=460,
+            padding=28,
+            border_radius=16,
+            bgcolor=ft.Colors.WHITE,
+            shadow=ft.BoxShadow(
+                blur_radius=18,
+                color=ft.Colors.with_opacity(0.12, ft.Colors.BLACK),
+                offset=ft.Offset(0, 6),
+            ),
+            content=ft.Column(
+                tight=True,
+                spacing=16,
+                controls=[
+                    ft.Icon(
+                        ft.Icons.MEDICAL_SERVICES,
+                        size=42,
+                        color=ft.Colors.GREEN_600,
+                    ),
+                    ft.Text(
+                        "Meu Consultório",
+                        size=26,
+                        weight=ft.FontWeight.BOLD,
+                        text_align=ft.TextAlign.CENTER,
+                    ),
+                    ft.Text(
+                        "Entre com a conta administrativa para acessar o sistema.",
+                        size=14,
+                        color=ft.Colors.GREY_700,
+                        text_align=ft.TextAlign.CENTER,
+                    ),
+                    api_url_display,
+                    email_login,
+                    senha_login,
+                    botao_entrar,
+                    ft.TextButton(
+                        "Esqueci minha senha",
+                        on_click=recuperar_senha,
+                    ),
+                    status_login,
+                ],
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            ),
+        ),
+    )
+
     def ajustar_navegacao(e=None):
+        if not sessao_iniciada:
+            return
         largura = page.width or 1200
         sidebar.visible = largura >= 900
         navigation_rail.visible = 600 <= largura < 900
@@ -265,17 +452,8 @@ def main(page: ft.Page):
         )
         page.update()
 
-    page.add(
-        ft.Column(
-            expand=True,
-            spacing=0,
-            controls=[area_principal, navigation_bar],
-        )
-    )
-
     page.on_resize = ajustar_navegacao
-    ajustar_navegacao()
-    navegar_pagina("dashboard")
+    page.add(tela_login)
 
 
 ft.run(main)
