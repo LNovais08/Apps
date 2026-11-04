@@ -29,5 +29,3 @@ flet-firebase-messaging = "extensions/flet_firebase_messaging"
 [tool.flet.android.permission]
 "android.permission.POST_NOTIFICATIONS" = true
 
-[tool.flet.android.meta_data]
-firebase_messaging_installation_id_enabled = "true"
