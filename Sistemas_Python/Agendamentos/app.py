@@ -1,12 +1,34 @@
 import asyncio
 
 import flet as ft
-from flet_firebase_messaging import (
-    FirebaseMessaging,
-    FirebaseMessagingErrorEvent,
-    FirebaseMessagingNotificationEvent,
-    FirebaseMessagingRegisteredEvent,
-)
+
+try:
+    from flet_firebase_messaging import (
+        FirebaseMessaging,
+        FirebaseMessagingErrorEvent,
+        FirebaseMessagingNotificationEvent,
+        FirebaseMessagingRegisteredEvent,
+    )
+except ModuleNotFoundError:  # pragma: no cover - depende do pacote opcional de notificações.
+    class FirebaseMessagingRegisteredEvent:  # type: ignore[no-redef]
+        pass
+
+    class FirebaseMessagingNotificationEvent:  # type: ignore[no-redef]
+        pass
+
+    class FirebaseMessagingErrorEvent:  # type: ignore[no-redef]
+        pass
+
+    class FirebaseMessaging:  # type: ignore[no-redef]
+        def __init__(self, *args, **kwargs):
+            self.args = args
+            self.kwargs = kwargs
+
+        async def register(self, *_args, **_kwargs):
+            raise RuntimeError(
+                "O pacote flet_firebase_messaging não está instalado neste ambiente."
+            )
+
 from auth_client import FirebaseAuthClient, FirebaseAuthError
 from Pages.agenda import build_agenda_page
 from Pages.dashboard import build_dashboard_page

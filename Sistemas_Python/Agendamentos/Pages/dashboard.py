@@ -2,9 +2,11 @@ import calendar
 import datetime
 import sqlite3
 from pathlib import Path
+
 import flet as ft
 
-from database import buscar_arrecadacao_por_dia
+from repositories.consultas_repository import buscar_arrecadacao_por_dia
+from repositories.dashboard_repository import contar_registros, contar_status
 
 
 def _get_db_path() -> Path:
@@ -12,24 +14,11 @@ def _get_db_path() -> Path:
 
 
 def _contar_registros(tabela: str, campo: str = "id") -> int:
-    conexao = sqlite3.connect(_get_db_path())
-    cursor = conexao.cursor()
-    cursor.execute(f"SELECT COUNT({campo}) FROM {tabela}")
-    resultado = cursor.fetchone()[0]
-    conexao.close()
-    return resultado or 0
+    return contar_registros(tabela, campo)
 
 
 def _contar_status(status: str) -> int:
-    conexao = sqlite3.connect(_get_db_path())
-    cursor = conexao.cursor()
-    cursor.execute(
-        "SELECT COUNT(*) FROM consultas WHERE UPPER(status) = ?",
-        (status.upper(),),
-    )
-    resultado = cursor.fetchone()[0]
-    conexao.close()
-    return resultado or 0
+    return contar_status(status)
 
 
 def build_dashboard_page(page: ft.Page):

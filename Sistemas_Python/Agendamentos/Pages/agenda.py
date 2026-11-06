@@ -3,9 +3,10 @@ import datetime
 import sqlite3
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+
 import flet as ft
 
-from database import (
+from repositories.consultas_repository import (
     atualizar_status_consulta,
     atualizar_valor_consulta,
     buscar_consultas_do_mes,
@@ -48,23 +49,29 @@ def _formatar_valor_monetario(valor: float | None) -> str:
 
 
 def _gerar_dias_do_mes(ano: int, mes: int):
-    calendario = calendar.Calendar(firstweekday=6)
-    semanas = calendario.monthdayscalendar(ano, mes)
+    primeiro_dia = datetime.date(ano, mes, 1)
+    ultimo_dia = datetime.date(ano + (mes // 12), mes % 12 + 1, 1) - datetime.timedelta(days=1) if mes < 12 else datetime.date(ano + 1, 1, 1) - datetime.timedelta(days=1)
+    dias_no_mes = ultimo_dia.day
+    primeiro_dia_offset = (primeiro_dia.weekday() + 1) % 7
     dias = []
-    for semana in semanas:
-        for dia in semana:
-            if dia == 0:
-                dias.append({"day": 0, "is_current_month": False, "is_today": False, "appointments": []})
-            else:
-                hoje = datetime.date.today()
-                data = datetime.date(ano, mes, dia)
-                dias.append({
-                    "day": dia,
-                    "date": data,
-                    "is_current_month": True,
-                    "is_today": data == hoje,
-                    "appointments": [],
-                })
+
+    for _ in range(primeiro_dia_offset):
+        dias.append({"day": 0, "is_current_month": False, "is_today": False, "appointments": []})
+
+    hoje = datetime.date.today()
+    for dia in range(1, dias_no_mes + 1):
+        data = datetime.date(ano, mes, dia)
+        dias.append({
+            "day": dia,
+            "date": data,
+            "is_current_month": True,
+            "is_today": data == hoje,
+            "appointments": [],
+        })
+
+    while len(dias) < 42:
+        dias.append({"day": 0, "is_current_month": False, "is_today": False, "appointments": []})
+
     return dias
 
 

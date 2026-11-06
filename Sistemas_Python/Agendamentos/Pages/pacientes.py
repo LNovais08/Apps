@@ -1,9 +1,16 @@
-import sqlite3
 import re
+import sqlite3
 from pathlib import Path
+
 import flet as ft
 import requests
-from database import ensure_schema
+
+from repositories.pacientes_repository import (
+    atualizar_paciente as atualizar_paciente_repo,
+    buscar_pacientes as buscar_pacientes_repo,
+    excluir_paciente as excluir_paciente_repo,
+    inserir_paciente as inserir_paciente_repo,
+)
 
 
 def _get_db_path() -> Path:
@@ -49,61 +56,19 @@ def _normalizar_paciente(paciente) -> dict:
 
 
 def buscar_pacientes():
-    ensure_schema(_get_db_path())
-    conexao = sqlite3.connect(_get_db_path())
-    cursor = conexao.cursor()
-
-    cursor.execute(
-        """
-        SELECT id, nome, cpf, data_nascimento, telefone, email, endereco, cidade, observacoes_medicas, cep, numero, uf, data_cadastro
-        FROM pacientes
-        ORDER BY nome
-        """
-    )
-    dados = cursor.fetchall()
-    conexao.close()
-    return dados
+    return buscar_pacientes_repo()
 
 
 def inserir_paciente(dados):
-    ensure_schema(_get_db_path())
-    conexao = sqlite3.connect(_get_db_path())
-    cursor = conexao.cursor()
-    cursor.execute(
-        """
-        INSERT INTO pacientes (
-            nome, cpf, data_nascimento, telefone, email, endereco, cidade, observacoes_medicas, cep, numero, uf
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        dados,
-    )
-    conexao.commit()
-    conexao.close()
+    return inserir_paciente_repo(dados)
 
 
 def atualizar_paciente(paciente_id, dados):
-    ensure_schema(_get_db_path())
-    conexao = sqlite3.connect(_get_db_path())
-    cursor = conexao.cursor()
-    cursor.execute(
-        """
-        UPDATE pacientes
-        SET nome = ?, cpf = ?, data_nascimento = ?, telefone = ?, email = ?, endereco = ?, cidade = ?, observacoes_medicas = ?, cep = ?, numero = ?, uf = ?
-        WHERE id = ?
-        """,
-        (*dados, paciente_id),
-    )
-    conexao.commit()
-    conexao.close()
+    return atualizar_paciente_repo(paciente_id, dados)
 
 
 def excluir_paciente(paciente_id):
-    ensure_schema(_get_db_path())
-    conexao = sqlite3.connect(_get_db_path())
-    cursor = conexao.cursor()
-    cursor.execute("DELETE FROM pacientes WHERE id = ?", (paciente_id,))
-    conexao.commit()
-    conexao.close()
+    return excluir_paciente_repo(paciente_id)
 
 
 def _campo_formulario(label: str, icon: str, multiline: bool = False, height: int = 55, max_length: int = None):

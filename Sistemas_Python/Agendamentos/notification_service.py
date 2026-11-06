@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import firebase_admin
 from firebase_admin import credentials, messaging
 
-from database import (
+from repositories.consultas_repository import (
     buscar_consultas_do_dia,
     buscar_dispositivos,
     marcar_notificacao_enviada,

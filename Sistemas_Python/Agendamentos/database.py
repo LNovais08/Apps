@@ -1,8 +1,23 @@
 import math
 import sqlite3
 from contextlib import closing
-from pathlib import Path
 from datetime import date
+from pathlib import Path
+
+from repositories.consultas_repository import (
+    atualizar_status_consulta as atualizar_status_consulta_repo,
+    atualizar_valor_consulta as atualizar_valor_consulta_repo,
+    buscar_arrecadacao_por_dia as buscar_arrecadacao_por_dia_repo,
+    buscar_consultas_do_dia as buscar_consultas_do_dia_repo,
+    buscar_consultas_do_mes as buscar_consultas_do_mes_repo,
+    buscar_dispositivos as buscar_dispositivos_repo,
+    buscar_pacientes_agenda as buscar_pacientes_agenda_repo,
+    inserir_consulta as inserir_consulta_repo,
+    marcar_notificacao_enviada as marcar_notificacao_enviada_repo,
+    notificacao_ja_enviada as notificacao_ja_enviada_repo,
+    registrar_dispositivo as registrar_dispositivo_repo,
+    remover_dispositivo as remover_dispositivo_repo,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "db" / "clinica.db"
@@ -10,106 +25,32 @@ DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 
 def buscar_pacientes_agenda():
-    ensure_schema()
-    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
-        return conexao.execute("SELECT id, nome FROM pacientes ORDER BY nome").fetchall()
+    return buscar_pacientes_agenda_repo()
 
 
 def inserir_consulta(paciente_id, data_consulta, horario, valor, status="PENDENTE"):
-    valor = float(valor)
-    if not math.isfinite(valor) or valor < 0:
-        raise ValueError("O valor da consulta deve ser um número não negativo.")
-
-    ensure_schema()
-    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
-        conexao.execute(
-            """
-            INSERT INTO consultas (paciente_id, data_consulta, horario, valor, status)
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            (paciente_id, data_consulta, horario, valor, status),
-        )
+    return inserir_consulta_repo(paciente_id, data_consulta, horario, valor, status)
 
 
 def atualizar_valor_consulta(consulta_id: int, valor: float) -> bool:
-    valor = float(valor)
-    if not math.isfinite(valor) or valor < 0:
-        raise ValueError("O valor da consulta deve ser um número não negativo.")
-
-    ensure_schema()
-    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
-        cursor = conexao.execute(
-            "UPDATE consultas SET valor = ? WHERE id = ?",
-            (valor, consulta_id),
-        )
-        return cursor.rowcount > 0
+    return atualizar_valor_consulta_repo(consulta_id, valor)
 
 
 def buscar_consultas_do_mes(ano, mes):
-    ensure_schema()
-    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
-        return conexao.execute(
-            """
-        SELECT c.data_consulta, c.horario, c.status, p.nome, c.id, c.valor
-        FROM consultas c
-        JOIN pacientes p ON p.id = c.paciente_id
-        WHERE strftime('%Y', c.data_consulta) = ?
-          AND strftime('%m', c.data_consulta) = ?
-        ORDER BY c.data_consulta, c.horario
-        """,
-            (str(ano), f"{mes:02d}"),
-        ).fetchall()
+    return buscar_consultas_do_mes_repo(ano, mes)
 
 
 def buscar_arrecadacao_por_dia(ano: int, mes: int):
-    ensure_schema()
-    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
-        return conexao.execute(
-            """
-            SELECT
-                data_consulta,
-                COALESCE(SUM(valor), 0),
-                COUNT(*),
-                COUNT(valor)
-            FROM consultas
-            WHERE strftime('%Y', data_consulta) = ?
-              AND strftime('%m', data_consulta) = ?
-            GROUP BY data_consulta
-            ORDER BY data_consulta
-            """,
-            (str(ano), f"{mes:02d}"),
-        ).fetchall()
+    return buscar_arrecadacao_por_dia_repo(ano, mes)
 
 
 def atualizar_status_consulta(consulta_id: int, status: str) -> bool:
-    status_normalizado = status.strip().upper()
-    status_permitidos = {"PENDENTE", "CONFIRMADA", "ATENDIDA", "CANCELADA"}
-    if status_normalizado not in status_permitidos:
-        raise ValueError(f"Status de consulta inválido: {status}")
-
-    ensure_schema()
-    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
-        cursor = conexao.execute(
-            "UPDATE consultas SET status = ? WHERE id = ?",
-            (status_normalizado, consulta_id),
-        )
-        return cursor.rowcount > 0
+    return atualizar_status_consulta_repo(consulta_id, status)
 
 
 def buscar_consultas_do_dia(data_consulta: str):
     """Retorna consultas ativas do dia, incluindo o ID para deduplicar envios."""
-    ensure_schema()
-    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
-        return conexao.execute(
-            """
-            SELECT c.id, c.data_consulta, c.horario, c.status, p.nome
-            FROM consultas c
-            JOIN pacientes p ON p.id = c.paciente_id
-            WHERE c.data_consulta = ? AND UPPER(c.status) != 'CANCELADA'
-            ORDER BY c.horario
-            """,
-            (data_consulta,),
-        ).fetchall()
+    return buscar_consultas_do_dia_repo(data_consulta)
 
 
 def registrar_dispositivo(
@@ -117,76 +58,23 @@ def registrar_dispositivo(
     installation_id: str,
     nome: str | None = None,
 ):
-    if not fcm_token.strip() or not installation_id.strip():
-        raise ValueError("O token FCM e o identificador do dispositivo são obrigatórios.")
-
-    ensure_schema()
-    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
-        conexao.execute(
-            """
-            UPDATE dispositivos
-            SET installation_id = ?
-            WHERE token = ?
-              AND tipo_identificador = 'legacy_unknown'
-              AND installation_id IS NULL
-            """,
-            (installation_id.strip(), installation_id.strip()),
-        )
-        conexao.execute(
-            """
-            INSERT INTO dispositivos (
-                token, nome, atualizado_em, tipo_identificador, installation_id
-            )
-            VALUES (?, ?, CURRENT_TIMESTAMP, 'fcm_token', ?)
-            ON CONFLICT(installation_id) WHERE installation_id IS NOT NULL DO UPDATE SET
-                token = excluded.token,
-                nome = excluded.nome,
-                tipo_identificador = 'fcm_token',
-                atualizado_em = CURRENT_TIMESTAMP
-            """,
-            (fcm_token.strip(), nome, installation_id.strip()),
-        )
+    return registrar_dispositivo_repo(fcm_token, installation_id, nome)
 
 
 def buscar_dispositivos():
-    ensure_schema()
-    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
-        return conexao.execute(
-            "SELECT token FROM dispositivos WHERE tipo_identificador = 'fcm_token' ORDER BY id"
-        ).fetchall()
+    return buscar_dispositivos_repo()
 
 
 def remover_dispositivo(fcm_token: str):
-    ensure_schema()
-    with closing(sqlite3.connect(_get_db_path())) as conexao, conexao:
-        conexao.execute(
-            "DELETE FROM dispositivos WHERE token = ? AND tipo_identificador = 'fcm_token'",
-            (fcm_token,),
-        )
+    return remover_dispositivo_repo(fcm_token)
 
 
 def notificacao_ja_enviada(consulta_id: int, fcm_token: str, data_envio: date):
-    ensure_schema()
-    with sqlite3.connect(_get_db_path()) as conexao:
-        return conexao.execute(
-            """
-            SELECT 1 FROM notificacoes_enviadas
-            WHERE consulta_id = ? AND token = ? AND data_envio = ?
-            """,
-            (consulta_id, fcm_token, data_envio.isoformat()),
-        ).fetchone() is not None
+    return notificacao_ja_enviada_repo(consulta_id, fcm_token, data_envio)
 
 
 def marcar_notificacao_enviada(consulta_id: int, fcm_token: str, data_envio: date):
-    ensure_schema()
-    with sqlite3.connect(_get_db_path()) as conexao:
-        conexao.execute(
-            """
-            INSERT OR IGNORE INTO notificacoes_enviadas (consulta_id, token, data_envio)
-            VALUES (?, ?, ?)
-            """,
-            (consulta_id, fcm_token, data_envio.isoformat()),
-        )
+    return marcar_notificacao_enviada_repo(consulta_id, fcm_token, data_envio)
 
 
 def _get_db_path() -> Path:
