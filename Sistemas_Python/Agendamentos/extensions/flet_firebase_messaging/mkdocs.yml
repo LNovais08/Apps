@@ -1,7 +1,0 @@
-site_name: FletFirebaseMessaging
-
-theme:
-  name: "material"
-
-plugins:
-  - mkdocstrings

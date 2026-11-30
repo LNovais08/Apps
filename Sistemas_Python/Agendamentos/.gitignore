@@ -1,7 +1,0 @@
-.env
-CHAVE/
-__pycache__/
-*.egg-info/
-build/
-.dart_tool/
-.gradle/
