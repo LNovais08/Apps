@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:app_flutter/models/patient.dart';
+import 'package:app_flutter/screens/new_session_screen.dart';
+import 'package:app_flutter/screens/patient_detail_screen.dart';
 import 'package:app_flutter/widgets/patient_card.dart';
 
 class PatientsScreen extends StatefulWidget {
@@ -234,7 +236,6 @@ class _PatientsScreenState extends State<PatientsScreen> {
                         return PatientCard(
                           patient: patient,
                           onTap: () {
-                            // TODO: Abrir detalhes do paciente
                             _showPatientBottomSheet(context, patient);
                           },
                         );
@@ -385,40 +386,70 @@ class _PatientsScreenState extends State<PatientsScreen> {
               // Actions
               Padding(
                 padding: const EdgeInsets.all(20),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(context);
-                          // TODO: Nova sessão para este paciente
-                        },
-                        icon: const Icon(Icons.add),
-                        label: const Text('Nova Sessão'),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        Navigator.of(context, rootNavigator: true).push(
+                          MaterialPageRoute(
+                            builder: (_) => PatientDetailScreen(patient: patient),
                           ),
+                        );
+                      },
+                      icon: const Icon(Icons.info_outline),
+                      label: const Text('Ver Detalhes do Paciente'),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(context);
-                          // TODO: Iniciar sessão
-                        },
-                        icon: const Icon(Icons.play_arrow),
-                        label: const Text('Iniciar Sessão'),
-                        style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.pop(context);
+                              Navigator.of(context, rootNavigator: true).push(
+                                MaterialPageRoute(
+                                  builder: (_) => NewSessionScreen(
+                                    preSelectedPatient: patient,
+                                  ),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.add),
+                            label: const Text('Nova Sessão'),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: () {
+                              Navigator.pop(context);
+                              // TODO: Iniciar sessão
+                            },
+                            icon: const Icon(Icons.play_arrow),
+                            label: const Text('Iniciar Sessão'),
+                            style: ElevatedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:app_flutter/models/patient.dart';
 import 'package:app_flutter/models/session.dart';
+import 'package:app_flutter/screens/new_session_screen.dart' as ns;
 import 'package:app_flutter/widgets/session_card.dart';
 
 class AgendaScreen extends StatefulWidget {
@@ -174,7 +175,12 @@ class _AgendaScreenState extends State<AgendaScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () {
-          // TODO: Nova sessão rápida
+          // Abrir tela de nova sessão
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => const ns.NewSessionScreen(),
+            ),
+          );
         },
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,

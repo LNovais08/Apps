@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:app_flutter/screens/agenda_screen.dart';
+import 'package:app_flutter/screens/new_session_screen.dart';
 import 'package:app_flutter/screens/patients_screen.dart';
-import 'package:app_flutter/widgets/patient_card.dart';
 import 'package:app_flutter/models/patient.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -52,6 +52,19 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       body: _screens[_currentIndex],
+      floatingActionButton: FloatingActionButton(
+        onPressed: () {
+          // Abrir tela de nova sessão
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => const NewSessionScreen(),
+            ),
+          );
+        },
+        backgroundColor: primaryColor,
+        foregroundColor: Colors.white,
+        child: const Icon(Icons.add),
+      ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
         onTap: (index) => setState(() => _currentIndex = index),
