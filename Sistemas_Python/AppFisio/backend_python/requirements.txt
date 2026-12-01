@@ -1,0 +1,19 @@
+# FastAPI - Framework web moderno e rápido
+fastapi>=0.115.0
+
+# Uvicorn - Servidor ASGI
+uvicorn[standard]>=0.34.0
+
+# Pydantic - Validação de dados
+pydantic>=2.10.0
+pydantic-settings>=2.8.0
+
+# Python-dotenv - Carregar variáveis de ambiente
+python-dotenv>=1.0.0
+
+# HTTPX - Cliente HTTP assíncrono (para testes)
+httpx>=0.28.0
+
+# Pytest - Testes
+pytest>=8.3.0
+pytest-asyncio>=0.24.0
