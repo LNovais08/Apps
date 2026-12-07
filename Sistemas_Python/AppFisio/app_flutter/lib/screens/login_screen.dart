@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:app_flutter/widgets/custom_button.dart';
 import 'package:app_flutter/widgets/custom_text_field.dart';
 import 'package:app_flutter/screens/home_screen.dart';
+import 'package:app_flutter/screens/forgot_password_screen.dart';
+import 'package:app_flutter/screens/register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -165,7 +167,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     alignment: Alignment.centerRight,
                     child: TextButton(
                       onPressed: () {
-                        // TODO: Implementar recuperação de senha
+                        Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()),
+                        );
                       },
                       child: Text(
                         'Esqueci minha senha?',
@@ -240,7 +244,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       TextButton(
                         onPressed: () {
-                          // TODO: Navegar para cadastro
+                          Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const RegisterScreen()),
+                          );
                         },
                         child: Text(
                           'Cadastre-se',
