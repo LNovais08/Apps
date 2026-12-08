@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:app_flutter/models/patient.dart';
 import 'package:app_flutter/models/session.dart';
 import 'package:app_flutter/screens/new_session_screen.dart' as ns;
@@ -158,7 +158,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
                   : ListView.separated(
                       padding: const EdgeInsets.all(16),
                       itemCount: _todaySessions.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
+                      separatorBuilder: (_, _) => const SizedBox(height: 12),
                       itemBuilder: (context, index) {
                         final session = _todaySessions[index];
                         return SessionCard(
@@ -214,7 +214,7 @@ class _CalendarWeekSelector extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 4),
         itemCount: days.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final day = days[index];
           final isSelected = day.year == selectedDate.year &&

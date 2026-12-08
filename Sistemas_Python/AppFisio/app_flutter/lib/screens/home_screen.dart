@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:app_flutter/screens/agenda_screen.dart';
 import 'package:app_flutter/screens/new_session_screen.dart';
 import 'package:app_flutter/screens/patients_screen.dart';
@@ -195,7 +195,7 @@ class _HomeTab extends StatelessWidget {
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: 3,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
                       // This will be populated from the parent state
                       return const _PatientCardPlaceholder();

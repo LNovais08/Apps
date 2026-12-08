@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:app_flutter/widgets/custom_button.dart';
 import 'package:app_flutter/screens/pilates_participants_screen.dart';
 
@@ -129,7 +129,7 @@ class _PilatesScreenState extends State<PilatesScreen> {
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               itemCount: _menuItems.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
               itemBuilder: (context, index) {
                 final item = _menuItems[index];
                 final isSelected = _selectedIndex == item.index;
@@ -403,7 +403,7 @@ class _PilatesScreenState extends State<PilatesScreen> {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: classes.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 12),
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
           itemBuilder: (context, index) {
             return _ClassCard(
               pilatesClass: classes[index],
@@ -535,7 +535,7 @@ class _PilatesScreenState extends State<PilatesScreen> {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: attendanceRecords.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 16),
+          separatorBuilder: (_, _) => const SizedBox(height: 16),
           itemBuilder: (context, index) {
             return _AttendanceCard(
               record: attendanceRecords[index],
@@ -650,7 +650,7 @@ class _PilatesScreenState extends State<PilatesScreen> {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: contributions.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 10),
+          separatorBuilder: (_, _) => const SizedBox(height: 10),
           itemBuilder: (context, index) {
             return _ContributionCard(
               contribution: contributions[index],

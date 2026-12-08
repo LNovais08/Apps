@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:app_flutter/models/pilates_participant.dart';
 import 'package:app_flutter/widgets/custom_button.dart';
 import 'package:app_flutter/widgets/custom_text_field.dart';
@@ -582,7 +582,7 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
             ? const Center(child: Text('Nenhum participante encontrado'))
             : Expanded(
           child: ListView.separated(
-            separatorBuilder: (_, __) => const SizedBox(height: 12),
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
             itemCount: _filteredParticipants.length,
             itemBuilder: (context, index) {
               final participant = _filteredParticipants[index];
@@ -660,7 +660,7 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               itemCount: 2,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
               itemBuilder: (context, index) {
                 return TabletMenuItem(
                   title: index == 0 ? 'Turma' : 'Data',
@@ -826,7 +826,7 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
             ? const Center(child: Text('Nenhum participante encontrado'))
             : Expanded(
           child: ListView.separated(
-            separatorBuilder: (_, __) => const SizedBox(height: 12),
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
             itemCount: _filteredParticipants.length,
             itemBuilder: (context, index) {
               final participant = _filteredParticipants[index];

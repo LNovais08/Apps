@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:app_flutter/models/patient.dart';
 import 'package:app_flutter/screens/new_session_screen.dart';
 import 'package:app_flutter/screens/patient_detail_screen.dart';
@@ -189,7 +189,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: _specialties.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
                       itemBuilder: (context, index) {
                         final specialty = _specialties[index];
                         final isSelected = _selectedFilter == specialty;
@@ -230,7 +230,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
                   : ListView.separated(
                       padding: const EdgeInsets.all(16),
                       itemCount: _filteredPatients.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
+                      separatorBuilder: (_, _) => const SizedBox(height: 12),
                       itemBuilder: (context, index) {
                         final patient = _filteredPatients[index];
                         return PatientCard(
