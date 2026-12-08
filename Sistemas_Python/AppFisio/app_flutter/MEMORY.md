@@ -1,0 +1,1 @@
+- [pilates_screen](pilates_screen.md) — Nova tela Pilates implementada com header, 4 abas (Turmas/Participantes/Frequência/Contribuições), navegação responsiva (BottomNavigationBar mobile + Side Navigation tablet), integração no HomeScreen

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:app_flutter/screens/agenda_screen.dart';
 import 'package:app_flutter/screens/new_session_screen.dart';
 import 'package:app_flutter/screens/patients_screen.dart';
+import 'package:app_flutter/screens/pilates_screen.dart';
 import 'package:app_flutter/models/patient.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -42,6 +43,7 @@ class _HomeScreenState extends State<HomeScreen> {
     const _HomeTab(),
     const AgendaScreen(),
     const PatientsScreen(),
+    const PilatesScreen(),
   ];
 
   @override
@@ -89,6 +91,11 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icon(Icons.people_outline),
             activeIcon: Icon(Icons.people),
             label: 'Pacientes',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.fitness_center_outlined),
+            activeIcon: Icon(Icons.fitness_center),
+            label: 'Pilates',
           ),
         ],
       ),
