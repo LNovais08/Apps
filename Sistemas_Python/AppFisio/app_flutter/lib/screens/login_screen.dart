@@ -4,6 +4,7 @@ import 'package:app_flutter/widgets/custom_text_field.dart';
 import 'package:app_flutter/screens/home_screen.dart';
 import 'package:app_flutter/screens/forgot_password_screen.dart';
 import 'package:app_flutter/screens/register_screen.dart';
+import 'package:app_flutter/utils/validators.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -128,7 +129,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       if (value == null || value.isEmpty) {
                         return 'Informe seu e-mail';
                       }
-                      if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(value)) {
+                      if (!isValidEmail(value)) {
                         return 'E-mail inválido';
                       }
                       return null;

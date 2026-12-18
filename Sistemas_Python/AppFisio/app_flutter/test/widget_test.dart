@@ -8,6 +8,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app_flutter/main.dart';
+import 'package:app_flutter/utils/validators.dart';
 
 void main() {
   testWidgets('Login screen loads correctly', (WidgetTester tester) async {
@@ -18,5 +19,12 @@ void main() {
     expect(find.text('FisioVida'), findsOneWidget);
     expect(find.text('Acesse sua conta para continuar'), findsOneWidget);
     expect(find.text('Entrar'), findsOneWidget);
+  });
+
+  test('Email validator accepts valid addresses and rejects invalid addresses', () {
+    expect(isValidEmail('fisioterapeuta@example.com'), isTrue);
+    expect(isValidEmail('contato@clinica.com.br'), isTrue);
+    expect(isValidEmail('email-invalido'), isFalse);
+    expect(isValidEmail('nome@dominio'), isFalse);
   });
 }

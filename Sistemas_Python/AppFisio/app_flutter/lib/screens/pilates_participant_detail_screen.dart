@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:app_flutter/widgets/custom_text_field.dart';
 import 'package:app_flutter/models/pilates_participant.dart';
+import 'package:app_flutter/utils/validators.dart';
 
 class PilatesParticipantDetailScreen extends StatefulWidget {
   final PilatesParticipant participant;
@@ -345,7 +346,7 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
             if (value == null || value.isEmpty) {
               return 'Informe o e-mail';
             }
-            if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(value)) {
+            if (!isValidEmail(value)) {
               return 'E-mail inválido';
             }
             return null;

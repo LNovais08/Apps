@@ -3,6 +3,7 @@ import 'package:app_flutter/widgets/custom_button.dart';
 import 'package:app_flutter/widgets/custom_text_field.dart';
 import 'package:app_flutter/models/pilates_participant.dart';
 import 'package:app_flutter/screens/pilates_participant_detail_screen.dart';
+import 'package:app_flutter/utils/validators.dart';
 
 class PilatesParticipantsScreen extends StatefulWidget {
   const PilatesParticipantsScreen({super.key});
@@ -543,6 +544,14 @@ class _AddParticipantBottomSheetState extends State<_AddParticipantBottomSheet> 
   ];
 
   @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final primaryColor = theme.colorScheme.primary;
@@ -612,7 +621,7 @@ class _AddParticipantBottomSheetState extends State<_AddParticipantBottomSheet> 
                 if (value == null || value.isEmpty) {
                   return 'Informe o e-mail';
                 }
-                if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(value)) {
+                if (!isValidEmail(value)) {
                   return 'E-mail inválido';
                 }
                 return null;

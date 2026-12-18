@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:app_flutter/widgets/custom_button.dart';
 import 'package:app_flutter/widgets/custom_text_field.dart';
 import 'package:app_flutter/screens/home_screen.dart';
+import 'package:app_flutter/utils/validators.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -133,7 +134,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     if (value == null || value.isEmpty) {
                       return 'Informe seu e-mail';
                     }
-                    if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(value)) {
+                    if (!isValidEmail(value)) {
                       return 'E-mail inválido';
                     }
                     return null;

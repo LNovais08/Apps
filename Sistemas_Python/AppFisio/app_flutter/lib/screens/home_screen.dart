@@ -40,7 +40,6 @@ class _HomeScreenState extends State<HomeScreen> {
   ];
 
   final List<Widget> _screens = [
-    const _HomeTab(),
     const AgendaScreen(),
     const PatientsScreen(),
     const PilatesScreen(),
@@ -53,7 +52,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      body: _screens[_currentIndex],
+      body: _currentIndex == 0
+          ? _HomeTab(
+              recentPatients: _recentPatients,
+              onViewPatients: () => setState(() => _currentIndex = 2),
+            )
+          : _screens[_currentIndex - 1],
       floatingActionButton: FloatingActionButton(
         onPressed: () {
           // Abrir tela de nova sessão
@@ -104,7 +108,13 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _HomeTab extends StatelessWidget {
-  const _HomeTab();
+  final List<Patient> recentPatients;
+  final VoidCallback onViewPatients;
+
+  const _HomeTab({
+    required this.recentPatients,
+    required this.onViewPatients,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -175,9 +185,7 @@ class _HomeTab extends StatelessWidget {
                         ),
                       ),
                       TextButton(
-                        onPressed: () {
-                          // Navegar para aba pacientes
-                        },
+                        onPressed: onViewPatients,
                         child: Text(
                           'Ver todos',
                           style: TextStyle(
@@ -194,11 +202,11 @@ class _HomeTab extends StatelessWidget {
                   ListView.separated(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    itemCount: 3,
+                    itemCount: recentPatients.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
-                      // This will be populated from the parent state
-                      return const _PatientCardPlaceholder();
+                      final patient = recentPatients[index];
+                      return _PatientCardPlaceholder(patient: patient);
                     },
                   ),
                   const SizedBox(height: 24),
@@ -363,7 +371,9 @@ class _StatsRow extends StatelessWidget {
 }
 
 class _PatientCardPlaceholder extends StatelessWidget {
-  const _PatientCardPlaceholder();
+  final Patient patient;
+
+  const _PatientCardPlaceholder({required this.patient});
 
   @override
   Widget build(BuildContext context) {
@@ -386,8 +396,11 @@ class _PatientCardPlaceholder extends StatelessWidget {
         children: [
           CircleAvatar(
             radius: 24,
-            backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.1),
-            child: Icon(Icons.person, color: theme.colorScheme.primary, size: 24),
+            backgroundColor: patient.avatarColor,
+            child: Text(
+              patient.name.isNotEmpty ? patient.name[0].toUpperCase() : '?',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -395,13 +408,13 @@ class _PatientCardPlaceholder extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Paciente',
+                  patient.name,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 Text(
-                  'Especialidade • Última sessão',
+                  '${patient.specialty} • Última sessão',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                   ),
