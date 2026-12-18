@@ -21,10 +21,32 @@ void main() {
     expect(find.text('Entrar'), findsOneWidget);
   });
 
-  test('Email validator accepts valid addresses and rejects invalid addresses', () {
-    expect(isValidEmail('fisioterapeuta@example.com'), isTrue);
-    expect(isValidEmail('contato@clinica.com.br'), isTrue);
-    expect(isValidEmail('email-invalido'), isFalse);
-    expect(isValidEmail('nome@dominio'), isFalse);
+  testWidgets('Google sign-in clearly reports missing OAuth configuration', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const FisioVidaApp());
+
+    final googleButton = find.text('Continuar com Google');
+    await tester.ensureVisible(googleButton);
+    await tester.pumpAndSettle();
+    await tester.tap(googleButton);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Configure GOOGLE_WEB_CLIENT_ID para habilitar o login Google.',
+      ),
+      findsOneWidget,
+    );
   });
+
+  test(
+    'Email validator accepts valid addresses and rejects invalid addresses',
+    () {
+      expect(isValidEmail('fisioterapeuta@example.com'), isTrue);
+      expect(isValidEmail('contato@clinica.com.br'), isTrue);
+      expect(isValidEmail('email-invalido'), isFalse);
+      expect(isValidEmail('nome@dominio'), isFalse);
+    },
+  );
 }

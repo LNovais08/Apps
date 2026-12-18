@@ -4,6 +4,7 @@ import 'package:app_flutter/screens/new_session_screen.dart';
 import 'package:app_flutter/screens/patients_screen.dart';
 import 'package:app_flutter/screens/pilates_screen.dart';
 import 'package:app_flutter/models/patient.dart';
+import 'package:app_flutter/models/session.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -14,6 +15,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
+  final _agendaKey = GlobalKey<AgendaScreenState>();
 
   final List<Patient> _recentPatients = [
     Patient(
@@ -39,11 +41,28 @@ class _HomeScreenState extends State<HomeScreen> {
     ),
   ];
 
-  final List<Widget> _screens = [
-    const AgendaScreen(),
-    const PatientsScreen(),
+  late final List<Widget> _screens = [
+    AgendaScreen(key: _agendaKey),
+    PatientsScreen(onSessionCreated: _addSessionToAgenda),
     const PilatesScreen(),
   ];
+
+  Future<void> _createSession() async {
+    final session = await Navigator.of(context).push<Session>(
+      MaterialPageRoute(builder: (_) => const NewSessionScreen()),
+    );
+    if (!mounted || session == null) return;
+
+    _addSessionToAgenda(session);
+  }
+
+  void _addSessionToAgenda(Session session) {
+    setState(() => _currentIndex = 1);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _agendaKey.currentState?.addSession(session);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -58,19 +77,15 @@ class _HomeScreenState extends State<HomeScreen> {
               onViewPatients: () => setState(() => _currentIndex = 2),
             )
           : _screens[_currentIndex - 1],
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          // Abrir tela de nova sessão
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => const NewSessionScreen(),
+      floatingActionButton: _currentIndex == 1
+          ? null
+          : FloatingActionButton(
+              heroTag: 'home-create-session',
+              onPressed: _createSession,
+              backgroundColor: primaryColor,
+              foregroundColor: Colors.white,
+              child: const Icon(Icons.add),
             ),
-          );
-        },
-        backgroundColor: primaryColor,
-        foregroundColor: Colors.white,
-        child: const Icon(Icons.add),
-      ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
         onTap: (index) => setState(() => _currentIndex = index),
@@ -111,10 +126,7 @@ class _HomeTab extends StatelessWidget {
   final List<Patient> recentPatients;
   final VoidCallback onViewPatients;
 
-  const _HomeTab({
-    required this.recentPatients,
-    required this.onViewPatients,
-  });
+  const _HomeTab({required this.recentPatients, required this.onViewPatients});
 
   @override
   Widget build(BuildContext context) {
@@ -309,9 +321,24 @@ class _StatsRow extends StatelessWidget {
     final theme = Theme.of(context);
 
     final stats = [
-      {'label': 'Sessões', 'value': '12', 'icon': Icons.calendar_today, 'color': const Color(0xFF6A4A9C)},
-      {'label': 'Pacientes', 'value': '8', 'icon': Icons.people, 'color': const Color(0xFF4A9C6A)},
-      {'label': 'Concluídas', 'value': '10', 'icon': Icons.check_circle, 'color': const Color(0xFF9C6A4A)},
+      {
+        'label': 'Sessões',
+        'value': '12',
+        'icon': Icons.calendar_today,
+        'color': const Color(0xFF6A4A9C),
+      },
+      {
+        'label': 'Pacientes',
+        'value': '8',
+        'icon': Icons.people,
+        'color': const Color(0xFF4A9C6A),
+      },
+      {
+        'label': 'Concluídas',
+        'value': '10',
+        'icon': Icons.check_circle,
+        'color': const Color(0xFF9C6A4A),
+      },
     ];
 
     return Row(
@@ -399,7 +426,10 @@ class _PatientCardPlaceholder extends StatelessWidget {
             backgroundColor: patient.avatarColor,
             child: Text(
               patient.name.isNotEmpty ? patient.name[0].toUpperCase() : '?',
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
           const SizedBox(width: 12),
@@ -422,7 +452,10 @@ class _PatientCardPlaceholder extends StatelessWidget {
               ],
             ),
           ),
-          Icon(Icons.chevron_right, color: theme.colorScheme.onSurface.withValues(alpha: 0.4)),
+          Icon(
+            Icons.chevron_right,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+          ),
         ],
       ),
     );

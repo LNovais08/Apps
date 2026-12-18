@@ -1,0 +1,6 @@
+appfisio.db
+appfisio.db-journal
+appfisio.db-shm
+appfisio.db-wal
+__pycache__/
+*.py[cod]

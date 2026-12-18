@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:app_flutter/widgets/custom_button.dart';
 import 'package:app_flutter/widgets/custom_text_field.dart';
 import 'package:app_flutter/screens/home_screen.dart';
+import 'package:app_flutter/services/api_client.dart';
 import 'package:app_flutter/utils/validators.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -40,7 +41,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!_acceptTerms) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Por favor, aceite os Termos de Uso e Política de Privacidade.'),
+          content: Text(
+            'Por favor, aceite os Termos de Uso e Política de Privacidade.',
+          ),
           backgroundColor: Colors.red,
         ),
       );
@@ -49,17 +52,26 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     setState(() => _isLoading = true);
 
-    // Simular cadastro no backend
-    await Future.delayed(const Duration(seconds: 1));
-
-    if (!mounted) return;
-    setState(() => _isLoading = false);
-
-    // Navegar para Home
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const HomeScreen()),
-      (route) => false,
-    );
+    try {
+      await ApiClient.instance.register(
+        name: _nameController.text.trim(),
+        email: _emailController.text.trim(),
+        crefito: _crefitoController.text.trim(),
+        password: _passwordController.text,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const HomeScreen()),
+        (route) => false,
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message), backgroundColor: Colors.red),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
@@ -166,10 +178,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   prefixIcon: const Icon(Icons.lock_outline),
                   suffixIcon: IconButton(
                     icon: Icon(
-                      _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                      _obscurePassword
+                          ? Icons.visibility_off
+                          : Icons.visibility,
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                     ),
-                    onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                    onPressed: () =>
+                        setState(() => _obscurePassword = !_obscurePassword),
                   ),
                   validator: (value) {
                     if (value == null || value.isEmpty) {
@@ -192,10 +207,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   prefixIcon: const Icon(Icons.lock_outline),
                   suffixIcon: IconButton(
                     icon: Icon(
-                      _obscureConfirmPassword ? Icons.visibility_off : Icons.visibility,
+                      _obscureConfirmPassword
+                          ? Icons.visibility_off
+                          : Icons.visibility,
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                     ),
-                    onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
+                    onPressed: () => setState(
+                      () => _obscureConfirmPassword = !_obscureConfirmPassword,
+                    ),
                   ),
                   validator: (value) {
                     if (value != _passwordController.text) {
@@ -212,15 +231,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     Checkbox(
                       value: _acceptTerms,
                       activeColor: primaryColor,
-                      onChanged: (val) => setState(() => _acceptTerms = val ?? false),
+                      onChanged: (val) =>
+                          setState(() => _acceptTerms = val ?? false),
                     ),
                     Expanded(
                       child: GestureDetector(
-                        onTap: () => setState(() => _acceptTerms = !_acceptTerms),
+                        onTap: () =>
+                            setState(() => _acceptTerms = !_acceptTerms),
                         child: Text(
                           'Li e aceito os Termos de Uso e Política de Privacidade.',
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.8,
+                            ),
                           ),
                         ),
                       ),

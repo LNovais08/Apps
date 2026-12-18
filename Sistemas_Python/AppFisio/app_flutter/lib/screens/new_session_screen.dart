@@ -4,8 +4,17 @@ import 'package:app_flutter/models/session.dart';
 
 class NewSessionScreen extends StatefulWidget {
   final Patient? preSelectedPatient;
+  final bool startImmediately;
+  final Session? sessionToEdit;
+  final Session? sessionTemplate;
 
-  const NewSessionScreen({super.key, this.preSelectedPatient});
+  const NewSessionScreen({
+    super.key,
+    this.preSelectedPatient,
+    this.startImmediately = false,
+    this.sessionToEdit,
+    this.sessionTemplate,
+  });
 
   @override
   State<NewSessionScreen> createState() => _NewSessionScreenState();
@@ -73,8 +82,31 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedPatient = widget.preSelectedPatient;
-    _roomController.text = 'Sala 1';
+    final sessionToEdit = widget.sessionToEdit;
+    final sessionTemplate = widget.sessionTemplate;
+    _selectedPatient =
+        sessionToEdit?.patient ??
+        sessionTemplate?.patient ??
+        widget.preSelectedPatient;
+    _roomController.text =
+        sessionToEdit?.room ?? sessionTemplate?.room ?? 'Sala 1';
+    if (sessionToEdit != null) {
+      _selectedDate = sessionToEdit.startTime;
+      _selectedTime = TimeOfDay.fromDateTime(sessionToEdit.startTime);
+      _sessionType = sessionToEdit.type;
+      _sessionStatus = sessionToEdit.status;
+      _notesController.text = sessionToEdit.notes ?? '';
+    } else if (sessionTemplate != null) {
+      _selectedDate = sessionTemplate.startTime;
+      _selectedTime = TimeOfDay.fromDateTime(sessionTemplate.startTime);
+      _sessionType = sessionTemplate.type;
+      _sessionStatus = SessionStatus.scheduled;
+      _notesController.text = sessionTemplate.notes ?? '';
+    } else if (widget.startImmediately) {
+      final now = DateTime.now();
+      _selectedTime = TimeOfDay.fromDateTime(now);
+      _sessionStatus = SessionStatus.inProgress;
+    }
   }
 
   @override
@@ -103,9 +135,8 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: Theme.of(context).colorScheme.copyWith(
-              primary: Theme.of(context).colorScheme.primary,
-            ),
+            colorScheme: Theme.of(context).colorScheme
+                .copyWith(primary: Theme.of(context).colorScheme.primary),
           ),
           child: child!,
         );
@@ -123,9 +154,8 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: Theme.of(context).colorScheme.copyWith(
-              primary: Theme.of(context).colorScheme.primary,
-            ),
+            colorScheme: Theme.of(context).colorScheme
+                .copyWith(primary: Theme.of(context).colorScheme.primary),
           ),
           child: child!,
         );
@@ -139,11 +169,16 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
   Future<void> _handleSave() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final sessionToEdit = widget.sessionToEdit;
     final session = Session(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      id: sessionToEdit?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
       patient: _selectedPatient!,
       startTime: _sessionDateTime,
-      endTime: _sessionDateTime.add(const Duration(minutes: 50)),
+      endTime: _sessionDateTime.add(
+        sessionToEdit?.duration ??
+            widget.sessionTemplate?.duration ??
+            const Duration(minutes: 50),
+      ),
       type: _sessionType,
       status: _sessionStatus,
       room: _roomController.text,
@@ -162,7 +197,13 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('Nova Sessão'),
+        title: Text(
+          widget.sessionToEdit != null
+              ? 'Editar Sessão'
+              : widget.startImmediately
+              ? 'Iniciar Sessão'
+              : 'Nova Sessão',
+        ),
         backgroundColor: Colors.transparent,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
@@ -187,7 +228,9 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
               ),
               const SizedBox(height: 8),
               InkWell(
-                onTap: () => _showPatientSelector(context),
+                onTap: widget.sessionToEdit == null
+                    ? () => _showPatientSelector(context)
+                    : null,
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
                   padding: const EdgeInsets.all(16),
@@ -202,15 +245,17 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                     children: [
                       CircleAvatar(
                         radius: 24,
-                        backgroundColor: (_selectedPatient?.avatarColor ??
-                                const Color(0xFF6A4A9C))
-                            .withValues(alpha: 0.1),
+                        backgroundColor:
+                            (_selectedPatient?.avatarColor ??
+                                    const Color(0xFF6A4A9C))
+                                .withValues(alpha: 0.1),
                         child: Text(
                           _selectedPatient?.name.isNotEmpty == true
                               ? _selectedPatient!.name[0].toUpperCase()
                               : '?',
                           style: TextStyle(
-                            color: _selectedPatient?.avatarColor ??
+                            color:
+                                _selectedPatient?.avatarColor ??
                                 const Color(0xFF6A4A9C),
                             fontWeight: FontWeight.w600,
                             fontSize: 18,
@@ -245,10 +290,13 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                           ],
                         ),
                       ),
-                      Icon(
-                        Icons.chevron_right,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
-                      ),
+                      if (widget.sessionToEdit == null)
+                        Icon(
+                          Icons.chevron_right,
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.4,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -276,11 +324,17 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                     selectedColor: type.color.withValues(alpha: 0.15),
                     checkmarkColor: type.color,
                     labelStyle: TextStyle(
-                      color: isSelected ? type.color : theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                      color: isSelected
+                          ? type.color
+                          : theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.w500,
                     ),
                     side: BorderSide(
-                      color: isSelected ? type.color : theme.colorScheme.outline.withValues(alpha: 0.3),
+                      color: isSelected
+                          ? type.color
+                          : theme.colorScheme.outline.withValues(alpha: 0.3),
                     ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(20),
@@ -300,7 +354,9 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
               ),
               const SizedBox(height: 8),
               InkWell(
-                onTap: () => _selectDate(context),
+                onTap: widget.startImmediately
+                    ? null
+                    : () => _selectDate(context),
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
                   padding: const EdgeInsets.all(16),
@@ -325,7 +381,9 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                       const Spacer(),
                       Icon(
                         Icons.chevron_right,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.4,
+                        ),
                       ),
                     ],
                   ),
@@ -343,7 +401,9 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
               ),
               const SizedBox(height: 8),
               InkWell(
-                onTap: () => _selectTime(context),
+                onTap: widget.startImmediately
+                    ? null
+                    : () => _selectTime(context),
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
                   padding: const EdgeInsets.all(16),
@@ -368,7 +428,9 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                       const Spacer(),
                       Icon(
                         Icons.chevron_right,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.4,
+                        ),
                       ),
                     ],
                   ),
@@ -400,45 +462,49 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
               ),
               const SizedBox(height: 24),
 
-              // Status
-              Text(
-                'Status',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
+              if (!widget.startImmediately) ...[
+                Text(
+                  'Status',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<SessionStatus>(
-                initialValue: _sessionStatus,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(borderSide: BorderSide.none),
-                  filled: true,
-                  fillColor: Colors.white,
-                  contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                ),
-                items: SessionStatus.values.map((status) {
-                  return DropdownMenuItem(
-                    value: status,
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 10,
-                          height: 10,
-                          decoration: BoxDecoration(
-                            color: status.color,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(status.label),
-                      ],
+                const SizedBox(height: 8),
+                DropdownButtonFormField<SessionStatus>(
+                  initialValue: _sessionStatus,
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(borderSide: BorderSide.none),
+                    filled: true,
+                    fillColor: Colors.white,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
                     ),
-                  );
-                }).toList(),
-                onChanged: (value) => setState(() => _sessionStatus = value!),
-              ),
-              const SizedBox(height: 24),
+                  ),
+                  items: SessionStatus.values.map((status) {
+                    return DropdownMenuItem(
+                      value: status,
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: status.color,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(status.label),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (value) => setState(() => _sessionStatus = value!),
+                ),
+                const SizedBox(height: 24),
+              ],
 
               // Observações
               Text(
@@ -453,7 +519,8 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                 controller: _notesController,
                 maxLines: 3,
                 decoration: InputDecoration(
-                  hintText: 'Anote observações importantes sobre esta sessão...',
+                  hintText:
+                      'Anote observações importantes sobre esta sessão...',
                   prefixIcon: const Icon(Icons.note),
                 ),
               ),
@@ -472,10 +539,16 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                       borderRadius: BorderRadius.circular(24),
                     ),
                     elevation: 0,
-                    disabledBackgroundColor: primaryColor.withValues(alpha: 0.4),
+                    disabledBackgroundColor: primaryColor.withValues(
+                      alpha: 0.4,
+                    ),
                   ),
-                  child: const Text(
-                    'Salvar Sessão',
+                  child: Text(
+                    widget.sessionToEdit != null
+                        ? 'Salvar Alterações'
+                        : widget.startImmediately
+                        ? 'Iniciar Sessão'
+                        : 'Salvar Sessão',
                     style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
                   ),
                 ),
@@ -537,7 +610,8 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                   controller: scrollController,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   itemCount: _patients.length,
-                  separatorBuilder: (context, index) => const SizedBox(height: 8),
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     final patient = _patients[index];
                     final isSelected = _selectedPatient?.id == patient.id;
@@ -564,7 +638,9 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                             children: [
                               CircleAvatar(
                                 radius: 24,
-                                backgroundColor: patient.avatarColor.withValues(alpha: 0.1),
+                                backgroundColor: patient.avatarColor.withValues(
+                                  alpha: 0.1,
+                                ),
                                 child: Text(
                                   patient.name[0].toUpperCase(),
                                   style: TextStyle(
@@ -581,16 +657,19 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                                   children: [
                                     Text(
                                       patient.name,
-                                      style: theme.textTheme.titleMedium?.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                        color: theme.colorScheme.onSurface,
-                                      ),
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                            color: theme.colorScheme.onSurface,
+                                          ),
                                     ),
                                     Text(
                                       patient.specialty,
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                                      ),
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: theme.colorScheme.onSurface
+                                                .withValues(alpha: 0.6),
+                                          ),
                                     ),
                                   ],
                                 ),

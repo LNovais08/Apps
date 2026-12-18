@@ -1,13 +1,30 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:pdf/pdf.dart';
+import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:app_flutter/models/patient.dart';
 import 'package:app_flutter/models/session.dart';
 import 'package:app_flutter/screens/new_session_screen.dart';
 import 'package:app_flutter/widgets/session_card.dart';
+import 'package:app_flutter/utils/patient_record_document.dart';
+import 'package:app_flutter/utils/validators.dart';
+
+enum _SessionDetailAction { edit, duplicate }
+enum _PatientMoreAction { edit, delete, share, print }
 
 class PatientDetailScreen extends StatefulWidget {
   final Patient patient;
+  final ValueChanged<Patient> onPatientUpdated;
+  final ValueChanged<Patient> onPatientDeleted;
 
-  const PatientDetailScreen({super.key, required this.patient});
+  const PatientDetailScreen({
+    super.key,
+    required this.patient,
+    required this.onPatientUpdated,
+    required this.onPatientDeleted,
+  });
 
   @override
   State<PatientDetailScreen> createState() => _PatientDetailScreenState();
@@ -16,6 +33,7 @@ class PatientDetailScreen extends StatefulWidget {
 class _PatientDetailScreenState extends State<PatientDetailScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  late Patient _patient;
 
   // Mock sessions for this patient
   final List<Session> _sessions = [
@@ -29,7 +47,9 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
         avatarColor: const Color(0xFF6A4A9C),
       ),
       startTime: DateTime.now().subtract(const Duration(days: 2)),
-      endTime: DateTime.now().subtract(const Duration(days: 2)).add(const Duration(minutes: 50)),
+      endTime: DateTime.now()
+          .subtract(const Duration(days: 2))
+          .add(const Duration(minutes: 50)),
       type: SessionType.treatment,
       status: SessionStatus.completed,
       room: 'Sala 2',
@@ -45,7 +65,9 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
         avatarColor: const Color(0xFF4A9C6A),
       ),
       startTime: DateTime.now().subtract(const Duration(days: 9)),
-      endTime: DateTime.now().subtract(const Duration(days: 9)).add(const Duration(minutes: 50)),
+      endTime: DateTime.now()
+          .subtract(const Duration(days: 9))
+          .add(const Duration(minutes: 50)),
       type: SessionType.treatment,
       status: SessionStatus.completed,
       room: 'Sala 1',
@@ -61,7 +83,9 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
         avatarColor: const Color(0xFF9C6A4A),
       ),
       startTime: DateTime.now().subtract(const Duration(days: 16)),
-      endTime: DateTime.now().subtract(const Duration(days: 16)).add(const Duration(minutes: 50)),
+      endTime: DateTime.now()
+          .subtract(const Duration(days: 16))
+          .add(const Duration(minutes: 50)),
       type: SessionType.evaluation,
       status: SessionStatus.completed,
       room: 'Sala 2',
@@ -77,7 +101,9 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
         avatarColor: const Color(0xFF4A6A9C),
       ),
       startTime: DateTime.now().add(const Duration(days: 3)),
-      endTime: DateTime.now().add(const Duration(days: 3)).add(const Duration(minutes: 50)),
+      endTime: DateTime.now()
+          .add(const Duration(days: 3))
+          .add(const Duration(minutes: 50)),
       type: SessionType.treatment,
       status: SessionStatus.scheduled,
       room: 'Sala 1',
@@ -88,6 +114,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
+    _patient = widget.patient;
   }
 
   @override
@@ -121,9 +148,8 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
               actions: [
                 IconButton(
                   icon: Icon(Icons.edit, color: primaryColor),
-                  onPressed: () {
-                    // TODO: Editar paciente
-                  },
+                  tooltip: 'Editar paciente',
+                  onPressed: _editPatient,
                 ),
                 IconButton(
                   icon: Icon(Icons.more_vert, color: primaryColor),
@@ -133,65 +159,79 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                 ),
               ],
               flexibleSpace: FlexibleSpaceBar(
-                background: Container(
-                  padding: const EdgeInsets.fromLTRB(20, 100, 20, 20),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 36,
-                        backgroundColor: widget.patient.avatarColor.withValues(alpha: 0.1),
-                        child: Text(
-                          widget.patient.name.isNotEmpty
-                              ? widget.patient.name[0].toUpperCase()
-                              : '?',
-                          style: TextStyle(
-                            color: widget.patient.avatarColor,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 28,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          mainAxisAlignment: MainAxisAlignment.end,
+                background: LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (constraints.maxHeight < 120) {
+                      return const SizedBox.shrink();
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Row(
                           children: [
-                            Text(
-                              widget.patient.name,
-                              style: theme.textTheme.headlineSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: theme.colorScheme.onSurface,
+                            CircleAvatar(
+                              radius: 36,
+                              backgroundColor: _patient.avatarColor.withValues(
+                                alpha: 0.1,
+                              ),
+                              child: Text(
+                                _patient.name.isNotEmpty
+                                    ? _patient.name[0].toUpperCase()
+                                    : '?',
+                                style: TextStyle(
+                                  color: _patient.avatarColor,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 28,
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              widget.patient.specialty,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    _patient.name,
+                                    style: theme.textTheme.headlineSmall
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          color: theme.colorScheme.onSurface,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _patient.specialty,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: theme.colorScheme.onSurface
+                                          .withValues(alpha: 0.6),
+                                    ),
+                                  ),
+                                ],
                               ),
+                            ),
+                            Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                _QuickActionButton(
+                                  icon: Icons.add_circle_outline,
+                                  label: 'Nova Sessão',
+                                  onTap: () => _openNewSession(context),
+                                ),
+                                const SizedBox(height: 8),
+                                _QuickActionButton(
+                                  icon: Icons.play_circle_outline,
+                                  label: 'Iniciar Sessão',
+                                  onTap: _startSession,
+                                ),
+                              ],
                             ),
                           ],
                         ),
                       ),
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          _QuickActionButton(
-                            icon: Icons.add_circle_outline,
-                            label: 'Nova Sessão',
-                            onTap: () => _openNewSession(context),
-                          ),
-                          const SizedBox(height: 8),
-                          _QuickActionButton(
-                            icon: Icons.play_circle_outline,
-                            label: 'Iniciar Sessão',
-                            onTap: () => _startSession(context),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -201,10 +241,14 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                 TabBar(
                   controller: _tabController,
                   labelColor: primaryColor,
-                  unselectedLabelColor: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                  unselectedLabelColor: theme.colorScheme.onSurface.withValues(
+                    alpha: 0.5,
+                  ),
                   indicatorColor: primaryColor,
                   indicatorWeight: 3,
-                  labelStyle: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+                  labelStyle: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                   tabs: const [
                     Tab(text: 'Prontuário'),
                     Tab(text: 'Sessões'),
@@ -245,42 +289,49 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
         children: [
           _SectionHeader(title: 'Dados Pessoais', icon: Icons.person_outline),
           const SizedBox(height: 12),
-          _InfoCard(
-            child: _buildPatientInfoRows(context),
-          ),
+          _InfoCard(child: _buildPatientInfoRows(context)),
           const SizedBox(height: 24),
 
-          _SectionHeader(title: 'Anamnese / Histórico Clínico', icon: Icons.medical_services_outlined),
+          _SectionHeader(
+            title: 'Anamnese / Histórico Clínico',
+            icon: Icons.medical_services_outlined,
+          ),
           const SizedBox(height: 12),
           _InfoCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  widget.patient.notes?.isNotEmpty == true
-                      ? widget.patient.notes!
+                  _patient.notes?.isNotEmpty == true
+                      ? _patient.notes!
                       : 'Nenhuma anamnese registrada.',
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: widget.patient.notes?.isNotEmpty == true
+                    color: _patient.notes?.isNotEmpty == true
                         ? theme.colorScheme.onSurface
                         : theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                    fontStyle: widget.patient.notes?.isNotEmpty == true ? FontStyle.normal : FontStyle.italic,
+                    fontStyle: _patient.notes?.isNotEmpty == true
+                        ? FontStyle.normal
+                        : FontStyle.italic,
                   ),
                 ),
                 const SizedBox(height: 16),
                 TextButton.icon(
-                  onPressed: () {
-                    // TODO: Editar anamnese
-                  },
+                  onPressed: _editAnamnesis,
                   icon: Icon(Icons.edit, size: 18, color: primaryColor),
-                  label: Text('Editar anamnese', style: TextStyle(color: primaryColor)),
+                  label: Text(
+                    'Editar anamnese',
+                    style: TextStyle(color: primaryColor),
+                  ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 24),
 
-          _SectionHeader(title: 'Próximas Sessões', icon: Icons.upcoming_outlined),
+          _SectionHeader(
+            title: 'Próximas Sessões',
+            icon: Icons.upcoming_outlined,
+          ),
           const SizedBox(height: 12),
           _buildUpcomingSessions(context),
         ],
@@ -295,25 +346,25 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
         _InfoRow(
           icon: Icons.cake_outlined,
           label: 'Data de nascimento',
-          value: widget.patient.birthDate != null
-              ? '${widget.patient.birthDate!.day.toString().padLeft(2, '0')}/${widget.patient.birthDate!.month.toString().padLeft(2, '0')}/${widget.patient.birthDate!.year}'
+          value: _patient.birthDate != null
+              ? '${_patient.birthDate!.day.toString().padLeft(2, '0')}/${_patient.birthDate!.month.toString().padLeft(2, '0')}/${_patient.birthDate!.year}'
               : 'Não informado',
         ),
         _InfoRow(
           icon: Icons.phone_outlined,
           label: 'Telefone',
-          value: widget.patient.phone ?? 'Não informado',
+          value: _patient.phone ?? 'Não informado',
         ),
         _InfoRow(
           icon: Icons.email_outlined,
           label: 'E-mail',
-          value: widget.patient.email ?? 'Não informado',
+          value: _patient.email ?? 'Não informado',
         ),
-        if (widget.patient.address != null && widget.patient.address!.isNotEmpty)
+        if (_patient.address != null && _patient.address!.isNotEmpty)
           _InfoRow(
             icon: Icons.location_on_outlined,
             label: 'Endereço',
-            value: widget.patient.address!,
+            value: _patient.address!,
           ),
       ],
     );
@@ -321,10 +372,16 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
 
   Widget _buildUpcomingSessions(BuildContext context) {
     final theme = Theme.of(context);
-    final upcoming = _sessions
-        .where((s) => s.status == SessionStatus.scheduled && s.startTime.isAfter(DateTime.now()))
-        .toList()
-      ..sort((a, b) => a.startTime.compareTo(b.startTime));
+    final upcoming =
+        _sessions
+            .where(
+              (s) =>
+                  s.status == SessionStatus.inProgress ||
+                  (s.status == SessionStatus.scheduled &&
+                      s.startTime.isAfter(DateTime.now())),
+            )
+            .toList()
+          ..sort((a, b) => a.startTime.compareTo(b.startTime));
 
     if (upcoming.isEmpty) {
       return _InfoCard(
@@ -359,24 +416,31 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
     }
 
     return Column(
-      children: upcoming.map((session) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: SessionCard(
-          session: session,
-          onTap: () {
-            // TODO: Abrir detalhes da sessão
-          },
-        ),
-      )).toList(),
+      children: upcoming
+          .map(
+            (session) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: SessionCard(
+                session: session,
+                onTap: () => _showSessionDetails(context, session),
+              ),
+            ),
+          )
+          .toList(),
     );
   }
 
   Widget _buildSessionsTab(BuildContext context) {
     final theme = Theme.of(context);
-    final pastSessions = _sessions
-        .where((s) => s.status == SessionStatus.completed || s.startTime.isBefore(DateTime.now()))
-        .toList()
-      ..sort((a, b) => b.startTime.compareTo(a.startTime));
+    final pastSessions =
+        _sessions
+            .where(
+              (s) =>
+                  s.status == SessionStatus.completed ||
+                  s.startTime.isBefore(DateTime.now()),
+            )
+            .toList()
+          ..sort((a, b) => b.startTime.compareTo(a.startTime));
 
     if (pastSessions.isEmpty) {
       return Center(
@@ -434,7 +498,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _SectionHeader(title: 'Resumo do Tratamento', icon: Icons.analytics_outlined),
+          _SectionHeader(
+            title: 'Resumo do Tratamento',
+            icon: Icons.analytics_outlined,
+          ),
           const SizedBox(height: 12),
           _InfoCard(
             child: Column(
@@ -452,7 +519,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                     Expanded(
                       child: _ProgressStat(
                         label: 'Concluídas',
-                        value: _sessions.where((s) => s.status == SessionStatus.completed).length.toString(),
+                        value: _sessions
+                            .where((s) => s.status == SessionStatus.completed)
+                            .length
+                            .toString(),
                         icon: Icons.check_circle,
                         color: const Color(0xFF4A9C6A),
                       ),
@@ -460,7 +530,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                     Expanded(
                       child: _ProgressStat(
                         label: 'Agendadas',
-                        value: _sessions.where((s) => s.status == SessionStatus.scheduled).length.toString(),
+                        value: _sessions
+                            .where((s) => s.status == SessionStatus.scheduled)
+                            .length
+                            .toString(),
                         icon: Icons.schedule,
                         color: const Color(0xFF9C6A4A),
                       ),
@@ -475,7 +548,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                     Expanded(
                       child: _ProgressStat(
                         label: 'Avaliações',
-                        value: _sessions.where((s) => s.type == SessionType.evaluation).length.toString(),
+                        value: _sessions
+                            .where((s) => s.type == SessionType.evaluation)
+                            .length
+                            .toString(),
                         icon: Icons.assignment,
                         color: const Color(0xFF6A4A9C),
                       ),
@@ -483,7 +559,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                     Expanded(
                       child: _ProgressStat(
                         label: 'Tratamentos',
-                        value: _sessions.where((s) => s.type == SessionType.treatment).length.toString(),
+                        value: _sessions
+                            .where((s) => s.type == SessionType.treatment)
+                            .length
+                            .toString(),
                         icon: Icons.healing,
                         color: const Color(0xFF4A9C6A),
                       ),
@@ -491,7 +570,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                     Expanded(
                       child: _ProgressStat(
                         label: 'Reavaliações',
-                        value: _sessions.where((s) => s.type == SessionType.reevaluation).length.toString(),
+                        value: _sessions
+                            .where((s) => s.type == SessionType.reevaluation)
+                            .length
+                            .toString(),
                         icon: Icons.compare_arrows,
                         color: const Color(0xFF9C4A8A),
                       ),
@@ -503,7 +585,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
           ),
           const SizedBox(height: 24),
 
-          _SectionHeader(title: 'Evolução da Amplitude de Movimento', icon: Icons.show_chart),
+          _SectionHeader(
+            title: 'Evolução da Amplitude de Movimento',
+            icon: Icons.show_chart,
+          ),
           const SizedBox(height: 12),
           _InfoCard(
             child: Container(
@@ -537,7 +622,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
           ),
           const SizedBox(height: 24),
 
-          _SectionHeader(title: 'Objetivos do Tratamento', icon: Icons.flag_outlined),
+          _SectionHeader(
+            title: 'Objetivos do Tratamento',
+            icon: Icons.flag_outlined,
+          ),
           const SizedBox(height: 12),
           _InfoCard(
             child: Column(
@@ -568,10 +656,13 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
     );
   }
 
-  void _showSessionDetails(BuildContext context, Session session) {
+  Future<void> _showSessionDetails(
+    BuildContext context,
+    Session session,
+  ) async {
     final theme = Theme.of(context);
 
-    showModalBottomSheet(
+    final action = await showModalBottomSheet<_SessionDetailAction>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -601,7 +692,9 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                   children: [
                     Text(
                       'Detalhes da Sessão',
-                      style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const Spacer(),
                     IconButton(
@@ -623,7 +716,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                       Row(
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
                             decoration: BoxDecoration(
                               color: session.type.color.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(20),
@@ -639,9 +735,14 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                           ),
                           const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
                             decoration: BoxDecoration(
-                              color: session.status.color.withValues(alpha: 0.15),
+                              color: session.status.color.withValues(
+                                alpha: 0.15,
+                              ),
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
@@ -655,18 +756,24 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                           ),
                         ],
                       ),
+                      if (session.status == SessionStatus.inProgress) ...[
+                        const SizedBox(height: 16),
+                        _SessionElapsedTimer(startTime: session.startTime),
+                      ],
                       const SizedBox(height: 24),
 
                       // Data e horário
                       _DetailRow(
                         icon: Icons.calendar_today,
                         label: 'Data',
-                        value: '${session.startTime.day.toString().padLeft(2, '0')}/${session.startTime.month.toString().padLeft(2, '0')}/${session.startTime.year}',
+                        value:
+                            '${session.startTime.day.toString().padLeft(2, '0')}/${session.startTime.month.toString().padLeft(2, '0')}/${session.startTime.year}',
                       ),
                       _DetailRow(
                         icon: Icons.access_time,
                         label: 'Horário',
-                        value: '${session.startTime.hour.toString().padLeft(2, '0')}:${session.startTime.minute.toString().padLeft(2, '0')} - ${session.endTime.hour.toString().padLeft(2, '0')}:${session.endTime.minute.toString().padLeft(2, '0')}',
+                        value:
+                            '${session.startTime.hour.toString().padLeft(2, '0')}:${session.startTime.minute.toString().padLeft(2, '0')} - ${session.endTime.hour.toString().padLeft(2, '0')}:${session.endTime.minute.toString().padLeft(2, '0')}',
                       ),
                       _DetailRow(
                         icon: Icons.meeting_room,
@@ -676,10 +783,13 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                       const SizedBox(height: 24),
 
                       // Observações
-                      if (session.notes != null && session.notes!.isNotEmpty) ...[
+                      if (session.notes != null &&
+                          session.notes!.isNotEmpty) ...[
                         Text(
                           'Observações',
-                          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                         const SizedBox(height: 8),
                         Container(
@@ -709,30 +819,32 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(context);
-                          // TODO: Editar sessão
-                        },
+                        onPressed: () =>
+                            Navigator.pop(context, _SessionDetailAction.edit),
                         icon: const Icon(Icons.edit),
                         label: const Text('Editar'),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(context);
-                          // TODO: Duplicar/criar nova sessão similar
-                        },
+                        onPressed: () => Navigator.pop(
+                          context,
+                          _SessionDetailAction.duplicate,
+                        ),
                         icon: const Icon(Icons.content_copy),
                         label: const Text('Duplicar'),
                         style: ElevatedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                       ),
                     ),
@@ -744,30 +856,94 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
         ),
       ),
     );
+
+    if (!mounted) return;
+    if (action == _SessionDetailAction.edit) {
+      await _editSession(session);
+    } else if (action == _SessionDetailAction.duplicate) {
+      await _duplicateSession(session);
+    }
+  }
+
+  Future<void> _editSession(Session session) async {
+    final updatedSession = await Navigator.of(context).push<Session>(
+      MaterialPageRoute(
+        builder: (_) => NewSessionScreen(sessionToEdit: session),
+      ),
+    );
+    if (updatedSession == null || !mounted) return;
+
+    final index = _sessions.indexWhere((item) => item.id == session.id);
+    if (index == -1) {
+      throw StateError('Sessão não encontrada para atualização.');
+    }
+
+    setState(() => _sessions[index] = updatedSession);
+  }
+
+  Future<void> _duplicateSession(Session session) async {
+    final duplicatedSession = await Navigator.of(context).push<Session>(
+      MaterialPageRoute(
+        builder: (_) => NewSessionScreen(sessionTemplate: session),
+      ),
+    );
+    if (duplicatedSession == null || !mounted) return;
+
+    setState(() => _sessions.add(duplicatedSession));
+  }
+
+  Future<void> _editAnamnesis() async {
+    final notes = await showDialog<String>(
+      context: context,
+      builder: (_) =>
+          _AnamnesisEditorDialog(initialNotes: _patient.notes ?? ''),
+    );
+    if (notes == null || !mounted) return;
+
+    final updatedPatient = _patient.copyWith(notes: notes);
+    setState(() => _patient = updatedPatient);
+    widget.onPatientUpdated(updatedPatient);
+  }
+
+  Future<void> _editPatient() async {
+    final updatedPatient = await showDialog<Patient>(
+      context: context,
+      builder: (_) => _EditPatientDialog(patient: _patient),
+    );
+    if (updatedPatient == null || !mounted) return;
+
+    setState(() => _patient = updatedPatient);
+    widget.onPatientUpdated(updatedPatient);
   }
 
   void _openNewSession(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => NewSessionScreen(preSelectedPatient: widget.patient),
+        builder: (_) => NewSessionScreen(preSelectedPatient: _patient),
       ),
     );
   }
 
-  void _startSession(BuildContext context) {
-    // TODO: Implementar início de sessão (timer, check-in, etc.)
-    Navigator.of(context).push(
+  Future<void> _startSession() async {
+    final session = await Navigator.of(context).push<Session>(
       MaterialPageRoute(
-        builder: (_) => NewSessionScreen(preSelectedPatient: widget.patient),
+        builder: (_) => NewSessionScreen(
+          preSelectedPatient: _patient,
+          startImmediately: true,
+        ),
       ),
     );
+    if (session == null || !mounted) return;
+
+    setState(() => _sessions.add(session));
+    await _showSessionDetails(context, session);
   }
 
-  void _showMoreOptions(BuildContext context) {
+  Future<void> _showMoreOptions(BuildContext context) async {
     final theme = Theme.of(context);
     final primaryColor = theme.colorScheme.primary;
 
-    showModalBottomSheet(
+    final action = await showModalBottomSheet<_PatientMoreAction>(
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
@@ -789,38 +965,367 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
             ListTile(
               leading: Icon(Icons.edit, color: primaryColor),
               title: const Text('Editar paciente'),
-              onTap: () {
-                Navigator.pop(context);
-                // TODO: Editar paciente
-              },
+              onTap: () =>
+                  Navigator.pop(context, _PatientMoreAction.edit),
             ),
             ListTile(
               leading: Icon(Icons.delete_outline, color: Colors.red),
-              title: const Text('Excluir paciente', style: TextStyle(color: Colors.red)),
-              onTap: () {
-                Navigator.pop(context);
-                // TODO: Confirmar exclusão
-              },
+              title: const Text(
+                'Excluir paciente',
+                style: TextStyle(color: Colors.red),
+              ),
+              onTap: () =>
+                  Navigator.pop(context, _PatientMoreAction.delete),
             ),
             ListTile(
               leading: Icon(Icons.share, color: primaryColor),
               title: const Text('Compartilhar prontuário'),
-              onTap: () {
-                Navigator.pop(context);
-                // TODO: Compartilhar
-              },
+              onTap: () => Navigator.pop(context, _PatientMoreAction.share),
             ),
             ListTile(
               leading: Icon(Icons.print, color: primaryColor),
               title: const Text('Imprimir prontuário'),
-              onTap: () {
-                Navigator.pop(context);
-                // TODO: Imprimir
-              },
+              onTap: () => Navigator.pop(context, _PatientMoreAction.print),
             ),
             const SizedBox(height: 20),
           ],
         ),
+      ),
+    );
+
+    if (!mounted) return;
+    if (action == _PatientMoreAction.edit) {
+      await _editPatient();
+    } else if (action == _PatientMoreAction.delete) {
+      await _confirmDeletePatient();
+    } else if (action == _PatientMoreAction.share) {
+      await _sharePatientRecord();
+    } else if (action == _PatientMoreAction.print) {
+      await _printPatientRecord();
+    }
+  }
+
+  Future<void> _printPatientRecord() async {
+    try {
+      final printed = await Printing.layoutPdf(
+        name: 'Prontuário - ${_patient.name}',
+        format: PdfPageFormat.a4,
+        onLayout: (format) => buildPatientRecordPdf(_patient, format),
+      );
+      if (!mounted || !printed) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Prontuário enviado para impressão.')),
+      );
+    } on Exception catch (error) {
+      debugPrint('Não foi possível imprimir o prontuário: $error');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível imprimir o prontuário.')),
+      );
+    }
+  }
+
+  Future<void> _sharePatientRecord() async {
+    final renderObject = context.findRenderObject();
+    final sharePositionOrigin =
+        renderObject is RenderBox && renderObject.hasSize
+        ? renderObject.localToGlobal(Offset.zero) & renderObject.size
+        : null;
+
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          title: 'Prontuário de ${_patient.name}',
+          subject: 'Prontuário de ${_patient.name}',
+          text: buildPatientRecordText(_patient),
+          sharePositionOrigin: sharePositionOrigin,
+        ),
+      );
+    } on Exception catch (error) {
+      debugPrint('Não foi possível compartilhar o prontuário: $error');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Não foi possível compartilhar o prontuário.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _confirmDeletePatient() async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Excluir paciente?'),
+        content: Text(
+          'Deseja excluir ${_patient.name} da lista de pacientes? '
+          'Esta ação não pode ser desfeita.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (shouldDelete != true || !mounted) return;
+
+    widget.onPatientDeleted(_patient);
+    Navigator.of(context).pop();
+  }
+}
+
+class _SessionElapsedTimer extends StatefulWidget {
+  final DateTime startTime;
+
+  const _SessionElapsedTimer({required this.startTime});
+
+  @override
+  State<_SessionElapsedTimer> createState() => _SessionElapsedTimerState();
+}
+
+class _SessionElapsedTimerState extends State<_SessionElapsedTimer> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final elapsed = DateTime.now().difference(widget.startTime);
+    final duration = elapsed.isNegative ? Duration.zero : elapsed;
+    final elapsedText = [
+      duration.inHours.toString().padLeft(2, '0'),
+      (duration.inMinutes % 60).toString().padLeft(2, '0'),
+      (duration.inSeconds % 60).toString().padLeft(2, '0'),
+    ].join(':');
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.timer_outlined, color: theme.colorScheme.primary),
+          const SizedBox(width: 8),
+          const Expanded(child: Text('Tempo decorrido')),
+          Text(
+            elapsedText,
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AnamnesisEditorDialog extends StatefulWidget {
+  final String initialNotes;
+
+  const _AnamnesisEditorDialog({required this.initialNotes});
+
+  @override
+  State<_AnamnesisEditorDialog> createState() => _AnamnesisEditorDialogState();
+}
+
+class _AnamnesisEditorDialogState extends State<_AnamnesisEditorDialog> {
+  late final TextEditingController _notesController;
+
+  @override
+  void initState() {
+    super.initState();
+    _notesController = TextEditingController(text: widget.initialNotes);
+  }
+
+  @override
+  void dispose() {
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Editar anamnese'),
+      content: SizedBox(
+        width: 440,
+        child: TextField(
+          controller: _notesController,
+          autofocus: true,
+          minLines: 5,
+          maxLines: 10,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Histórico clínico',
+            hintText: 'Registre sintomas, histórico e observações relevantes.',
+            alignLabelWithHint: true,
+            border: OutlineInputBorder(),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _notesController.text.trim()),
+          child: const Text('Salvar anamnese'),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditPatientDialog extends StatefulWidget {
+  final Patient patient;
+
+  const _EditPatientDialog({required this.patient});
+
+  @override
+  State<_EditPatientDialog> createState() => _EditPatientDialogState();
+}
+
+class _EditPatientDialogState extends State<_EditPatientDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _specialtyController;
+  late final TextEditingController _phoneController;
+  late final TextEditingController _emailController;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.patient.name);
+    _specialtyController = TextEditingController(
+      text: widget.patient.specialty,
+    );
+    _phoneController = TextEditingController(text: widget.patient.phone ?? '');
+    _emailController = TextEditingController(text: widget.patient.email ?? '');
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _specialtyController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Editar paciente'),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: _nameController,
+                  decoration: const InputDecoration(labelText: 'Nome completo'),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Informe o nome'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _specialtyController,
+                  decoration: const InputDecoration(labelText: 'Especialidade'),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Informe a especialidade'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _phoneController,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Telefone (opcional)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'E-mail (opcional)',
+                  ),
+                  validator: (value) {
+                    if (value == null ||
+                        value.trim().isEmpty ||
+                        isValidEmail(value)) {
+                      return null;
+                    }
+                    return 'E-mail inválido';
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: _savePatient,
+          child: const Text('Salvar alterações'),
+        ),
+      ],
+    );
+  }
+
+  void _savePatient() {
+    if (!_formKey.currentState!.validate()) return;
+
+    final phone = _phoneController.text.trim();
+    final email = _emailController.text.trim();
+    Navigator.pop(
+      context,
+      Patient(
+        id: widget.patient.id,
+        name: _nameController.text.trim(),
+        specialty: _specialtyController.text.trim(),
+        lastSession: widget.patient.lastSession,
+        avatarColor: widget.patient.avatarColor,
+        phone: phone.isEmpty ? null : phone,
+        email: email.isEmpty ? null : email,
+        birthDate: widget.patient.birthDate,
+        address: widget.patient.address,
+        notes: widget.patient.notes,
       ),
     );
   }
@@ -832,11 +1337,12 @@ class _TabBarDelegate extends SliverPersistentHeaderDelegate {
   _TabBarDelegate(this.tabBar);
 
   @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return Container(
-      color: Colors.white,
-      child: tabBar,
-    );
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return Container(color: Colors.white, child: tabBar);
   }
 
   @override
@@ -846,7 +1352,8 @@ class _TabBarDelegate extends SliverPersistentHeaderDelegate {
   double get minExtent => tabBar.preferredSize.height;
 
   @override
-  bool shouldRebuild(covariant SliverPersistentHeaderDelegate oldDelegate) => false;
+  bool shouldRebuild(covariant SliverPersistentHeaderDelegate oldDelegate) =>
+      false;
 }
 
 class _SectionHeader extends StatelessWidget {
@@ -896,10 +1403,7 @@ class _InfoCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: child,
-      ),
+      child: Padding(padding: const EdgeInsets.all(16), child: child),
     );
   }
 }
@@ -909,7 +1413,11 @@ class _InfoRow extends StatelessWidget {
   final String label;
   final String value;
 
-  const _InfoRow({required this.icon, required this.label, required this.value});
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1110,7 +1618,11 @@ class _DetailRow extends StatelessWidget {
   final String label;
   final String value;
 
-  const _DetailRow({required this.icon, required this.label, required this.value});
+  const _DetailRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
 
   @override
   Widget build(BuildContext context) {

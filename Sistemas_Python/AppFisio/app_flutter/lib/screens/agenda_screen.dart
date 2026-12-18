@@ -8,25 +8,35 @@ class AgendaScreen extends StatefulWidget {
   const AgendaScreen({super.key});
 
   @override
-  State<AgendaScreen> createState() => _AgendaScreenState();
+  AgendaScreenState createState() => AgendaScreenState();
 }
 
-class _AgendaScreenState extends State<AgendaScreen> {
+class AgendaScreenState extends State<AgendaScreen> {
   DateTime _selectedDate = DateTime.now();
-  final PageController _pageController = PageController(initialPage: 1000);
 
-  final List<Session> _sessions = [
+  late final List<Session> _sessions = [
     Session(
       id: '1',
       patient: Patient(
         id: '1',
         name: 'Ana Silva',
         specialty: 'Fisioterapia Ortopédica',
-        lastSession: DateTime(2024, 1, 15),
+        lastSession: _selectedDate.subtract(const Duration(days: 2)),
         avatarColor: const Color(0xFF6A4A9C),
       ),
-      startTime: DateTime(2024, 1, 20, 8, 0),
-      endTime: DateTime(2024, 1, 20, 8, 50),
+      startTime: DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        8,
+      ),
+      endTime: DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        8,
+        50,
+      ),
       type: SessionType.evaluation,
       status: SessionStatus.scheduled,
       room: 'Sala 2',
@@ -37,11 +47,22 @@ class _AgendaScreenState extends State<AgendaScreen> {
         id: '2',
         name: 'Carlos Santos',
         specialty: 'Fisioterapia Neurológica',
-        lastSession: DateTime(2024, 1, 12),
+        lastSession: _selectedDate.subtract(const Duration(days: 5)),
         avatarColor: const Color(0xFF4A9C6A),
       ),
-      startTime: DateTime(2024, 1, 20, 9, 0),
-      endTime: DateTime(2024, 1, 20, 9, 50),
+      startTime: DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        9,
+      ),
+      endTime: DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        9,
+        50,
+      ),
       type: SessionType.treatment,
       status: SessionStatus.inProgress,
       room: 'Sala 1',
@@ -52,11 +73,23 @@ class _AgendaScreenState extends State<AgendaScreen> {
         id: '3',
         name: 'Maria Oliveira',
         specialty: 'Fisioterapia Respiratória',
-        lastSession: DateTime(2024, 1, 19),
+        lastSession: _selectedDate.subtract(const Duration(days: 1)),
         avatarColor: const Color(0xFF9C6A4A),
       ),
-      startTime: DateTime(2024, 1, 20, 10, 30),
-      endTime: DateTime(2024, 1, 20, 11, 20),
+      startTime: DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        10,
+        30,
+      ),
+      endTime: DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        11,
+        20,
+      ),
       type: SessionType.treatment,
       status: SessionStatus.scheduled,
       room: 'Sala 3',
@@ -67,11 +100,22 @@ class _AgendaScreenState extends State<AgendaScreen> {
         id: '4',
         name: 'João Pereira',
         specialty: 'Fisioterapia Esportiva',
-        lastSession: DateTime(2024, 1, 10),
+        lastSession: _selectedDate.subtract(const Duration(days: 10)),
         avatarColor: const Color(0xFF4A6A9C),
       ),
-      startTime: DateTime(2024, 1, 20, 14, 0),
-      endTime: DateTime(2024, 1, 20, 14, 50),
+      startTime: DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        14,
+      ),
+      endTime: DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        14,
+        50,
+      ),
       type: SessionType.reevaluation,
       status: SessionStatus.scheduled,
       room: 'Sala 1',
@@ -82,11 +126,23 @@ class _AgendaScreenState extends State<AgendaScreen> {
         id: '5',
         name: 'Fernanda Costa',
         specialty: 'Fisioterapia Pélvica',
-        lastSession: DateTime(2024, 1, 18),
+        lastSession: _selectedDate.subtract(const Duration(days: 3)),
         avatarColor: const Color(0xFF9C4A8A),
       ),
-      startTime: DateTime(2024, 1, 20, 15, 30),
-      endTime: DateTime(2024, 1, 20, 16, 20),
+      startTime: DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        15,
+        30,
+      ),
+      endTime: DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        16,
+        20,
+      ),
       type: SessionType.treatment,
       status: SessionStatus.completed,
       room: 'Sala 2',
@@ -98,14 +154,52 @@ class _AgendaScreenState extends State<AgendaScreen> {
       return s.startTime.year == _selectedDate.year &&
           s.startTime.month == _selectedDate.month &&
           s.startTime.day == _selectedDate.day;
-    }).toList()
-      ..sort((a, b) => a.startTime.compareTo(b.startTime));
+    }).toList()..sort((a, b) => a.startTime.compareTo(b.startTime));
   }
 
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
+  Future<void> _openNewSession() async {
+    final session = await Navigator.of(context).push<Session>(
+      MaterialPageRoute(builder: (_) => const ns.NewSessionScreen()),
+    );
+    if (!mounted || session == null) return;
+    addSession(session);
+  }
+
+  void addSession(Session session) {
+    if (!mounted) return;
+    setState(() {
+      _sessions.add(session);
+      _selectedDate = session.startTime;
+    });
+  }
+
+  void _showSessionDetails(Session session) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(session.patient.name),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${session.type.label} • ${session.status.label}'),
+            const SizedBox(height: 8),
+            Text(session.timeRange),
+            Text(session.room),
+            if (session.notes?.isNotEmpty == true) ...[
+              const SizedBox(height: 8),
+              Text(session.notes!),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Fechar'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -136,16 +230,15 @@ class _AgendaScreenState extends State<AgendaScreen> {
                       ),
                       IconButton(
                         icon: Icon(Icons.add, color: primaryColor, size: 28),
-                        onPressed: () {
-                          // TODO: Nova sessão
-                        },
+                        onPressed: _openNewSession,
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
                   _CalendarWeekSelector(
                     selectedDate: _selectedDate,
-                    onDateSelected: (date) => setState(() => _selectedDate = date),
+                    onDateSelected: (date) =>
+                        setState(() => _selectedDate = date),
                   ),
                 ],
               ),
@@ -163,9 +256,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
                         final session = _todaySessions[index];
                         return SessionCard(
                           session: session,
-                          onTap: () {
-                            // TODO: Abrir detalhes da sessão
-                          },
+                          onTap: () => _showSessionDetails(session),
                         );
                       },
                     ),
@@ -174,14 +265,8 @@ class _AgendaScreenState extends State<AgendaScreen> {
         ),
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          // Abrir tela de nova sessão
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => const ns.NewSessionScreen(),
-            ),
-          );
-        },
+        heroTag: 'agenda-create-session',
+        onPressed: _openNewSession,
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
         child: const Icon(Icons.add),
@@ -205,7 +290,9 @@ class _CalendarWeekSelector extends StatelessWidget {
     final primaryColor = theme.colorScheme.primary;
 
     // Gerar 7 dias a partir do domingo da semana
-    final startOfWeek = selectedDate.subtract(Duration(days: selectedDate.weekday % 7));
+    final startOfWeek = selectedDate.subtract(
+      Duration(days: selectedDate.weekday % 7),
+    );
     final days = List.generate(7, (i) => startOfWeek.add(Duration(days: i)));
 
     return SizedBox(
@@ -217,10 +304,12 @@ class _CalendarWeekSelector extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final day = days[index];
-          final isSelected = day.year == selectedDate.year &&
+          final isSelected =
+              day.year == selectedDate.year &&
               day.month == selectedDate.month &&
               day.day == selectedDate.day;
-          final isToday = day.year == DateTime.now().year &&
+          final isToday =
+              day.year == DateTime.now().year &&
               day.month == DateTime.now().month &&
               day.day == DateTime.now().day;
 
@@ -230,7 +319,11 @@ class _CalendarWeekSelector extends StatelessWidget {
               duration: const Duration(milliseconds: 200),
               width: 56,
               decoration: BoxDecoration(
-                color: isSelected ? primaryColor : (isToday ? primaryColor.withValues(alpha: 0.1) : Colors.transparent),
+                color: isSelected
+                    ? primaryColor
+                    : (isToday
+                          ? primaryColor.withValues(alpha: 0.1)
+                          : Colors.transparent),
                 borderRadius: BorderRadius.circular(16),
                 border: isToday && !isSelected
                     ? Border.all(color: primaryColor, width: 2)
@@ -255,7 +348,9 @@ class _CalendarWeekSelector extends StatelessWidget {
                       color: isSelected
                           ? Colors.white
                           : theme.colorScheme.onSurface,
-                      fontWeight: isSelected || isToday ? FontWeight.w700 : FontWeight.w500,
+                      fontWeight: isSelected || isToday
+                          ? FontWeight.w700
+                          : FontWeight.w500,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -344,8 +439,18 @@ class _EmptyAgendaState extends StatelessWidget {
 
   String _formatDate(DateTime date) {
     const months = [
-      'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
-      'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'
+      'janeiro',
+      'fevereiro',
+      'março',
+      'abril',
+      'maio',
+      'junho',
+      'julho',
+      'agosto',
+      'setembro',
+      'outubro',
+      'novembro',
+      'dezembro',
     ];
     return '${date.day} de ${months[date.month - 1]}';
   }

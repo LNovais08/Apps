@@ -4,7 +4,7 @@ class Patient {
   final String id;
   final String name;
   final String specialty;
-  final DateTime lastSession;
+  final DateTime? lastSession;
   final Color avatarColor;
   final String? phone;
   final String? email;
@@ -16,7 +16,7 @@ class Patient {
     required this.id,
     required this.name,
     required this.specialty,
-    required this.lastSession,
+    this.lastSession,
     required this.avatarColor,
     this.phone,
     this.email,
@@ -69,17 +69,17 @@ class Patient {
 
   @override
   int get hashCode => Object.hash(
-        id,
-        name,
-        specialty,
-        lastSession,
-        avatarColor,
-        phone,
-        email,
-        birthDate,
-        address,
-        notes,
-      );
+    id,
+    name,
+    specialty,
+    lastSession,
+    avatarColor,
+    phone,
+    email,
+    birthDate,
+    address,
+    notes,
+  );
 
   @override
   String toString() => 'Patient(id: $id, name: $name, specialty: $specialty)';

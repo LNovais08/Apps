@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:app_flutter/widgets/custom_button.dart';
 import 'package:app_flutter/widgets/custom_text_field.dart';
+import 'package:app_flutter/services/api_client.dart';
 import 'package:app_flutter/utils/validators.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
@@ -27,14 +28,20 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
     setState(() => _isLoading = true);
 
-    // Simular envio de e-mail de recuperação
-    await Future.delayed(const Duration(seconds: 1));
-
-    if (!mounted) return;
-    setState(() {
-      _isLoading = false;
-      _emailSent = true;
-    });
+    try {
+      await ApiClient.instance.requestPasswordReset(
+        _emailController.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() => _emailSent = true);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message), backgroundColor: Colors.red),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
@@ -63,7 +70,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-            child: _emailSent ? _buildSuccessState(theme, primaryColor) : _buildFormState(theme, primaryColor),
+            child: _emailSent
+                ? _buildSuccessState(theme, primaryColor)
+                : _buildFormState(theme, primaryColor),
           ),
         ),
       ),
@@ -142,7 +151,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             color: Colors.green.withValues(alpha: 0.1),
             shape: BoxShape.circle,
           ),
-          child: const Icon(Icons.check_circle_outline, size: 40, color: Colors.green),
+          child: const Icon(
+            Icons.check_circle_outline,
+            size: 40,
+            color: Colors.green,
+          ),
         ),
         const SizedBox(height: 24),
         Text(

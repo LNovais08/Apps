@@ -6,7 +6,8 @@ class PilatesAttendanceScreen extends StatefulWidget {
   const PilatesAttendanceScreen({super.key});
 
   @override
-  State<PilatesAttendanceScreen> createState() => _PilatesAttendanceScreenState();
+  State<PilatesAttendanceScreen> createState() =>
+      _PilatesAttendanceScreenState();
 }
 
 class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
@@ -22,16 +23,16 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
     'Pilates Avançado',
   ];
   DateTime _selectedDate = DateTime.now();
-  final List<PilatesParticipant> _allParticipants = PilatesParticipant.getMockParticipants();
-  late List<PilatesParticipant> _filteredParticipants;
+  final List<PilatesParticipant> _allParticipants =
+      PilatesParticipant.getMockParticipants();
   final Set<String> _presentParticipants = {};
   final Set<String> _absentParticipants = {};
 
   @override
   void initState() {
     super.initState();
-    _filteredParticipants = List.from(_allParticipants);
-    _dateController.text = '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}';
+    _dateController.text =
+        '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}';
   }
 
   @override
@@ -42,38 +43,44 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
   }
 
   List<PilatesParticipant> get _presentList =>
-      _filteredParticipants.where((p) => _presentParticipants.contains(p.id)).toList();
+      _classFiltered.where((p) => _presentParticipants.contains(p.id)).toList();
   List<PilatesParticipant> get _absentList =>
-      _filteredParticipants.where((p) => _absentParticipants.contains(p.id)).toList();
+      _classFiltered.where((p) => _absentParticipants.contains(p.id)).toList();
 
   int get _presentCount => _presentList.length;
   int get _absentCount => _absentList.length;
-  int get _totalCount => _filteredParticipants.length;
+  int get _totalCount => _classFiltered.length;
 
   List<PilatesParticipant> get _searchFiltered {
-    if (_searchController.text.isEmpty) return _filteredParticipants;
+    if (_searchController.text.isEmpty) return _classFiltered;
     final query = _searchController.text.toLowerCase();
-    return _filteredParticipants.where((p) =>
-        p.name.toLowerCase().contains(query) ||
-        p.email.toLowerCase().contains(query) ||
-        p.phone.contains(query) ||
-        p.className.toLowerCase().contains(query)
-    ).toList();
+    return _classFiltered
+        .where(
+          (p) =>
+              p.name.toLowerCase().contains(query) ||
+              p.email.toLowerCase().contains(query) ||
+              p.phone.contains(query) ||
+              p.className.toLowerCase().contains(query),
+        )
+        .toList();
   }
 
   List<PilatesParticipant> get _classFiltered {
-    if (_selectedClass == 'Todas as Turmas') return _searchFiltered;
-    return _searchFiltered.where((p) => p.className == _selectedClass).toList();
+    if (_selectedClass == 'Todas as Turmas') return _allParticipants;
+    return _allParticipants
+        .where((p) => p.className == _selectedClass)
+        .toList();
   }
 
-  List<PilatesParticipant> get _finalFiltered => _classFiltered;
+  List<PilatesParticipant> get _finalFiltered => _searchFiltered;
 
-  void _selectDate(BuildContext context) async {
+  Future<void> _selectDate(BuildContext context) async {
+    final today = DateUtils.dateOnly(DateTime.now());
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: _selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2030),
+      firstDate: DateTime(today.year - 20),
+      lastDate: DateTime(today.year + 20),
     );
     if (picked != null && picked != _selectedDate) {
       setState(() {
@@ -83,7 +90,36 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
     }
   }
 
-  void _toggleAttendance(PilatesParticipant participant, AttendanceStatus status) {
+  Future<void> _showClassSelector() async {
+    final selectedClass = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Selecionar turma'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: _classFilterOptions.map((className) {
+            return ListTile(
+              title: Text(className),
+              trailing: _selectedClass == className
+                  ? Icon(
+                      Icons.check,
+                      color: Theme.of(context).colorScheme.primary,
+                    )
+                  : null,
+              onTap: () => Navigator.of(dialogContext).pop(className),
+            );
+          }).toList(),
+        ),
+      ),
+    );
+    if (!mounted || selectedClass == null) return;
+    setState(() => _selectedClass = selectedClass);
+  }
+
+  void _toggleAttendance(
+    PilatesParticipant participant,
+    AttendanceStatus status,
+  ) {
     setState(() {
       switch (status) {
         case AttendanceStatus.present:
@@ -172,11 +208,15 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          'Frequência do Pilates',
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: theme.colorScheme.onSurface,
+        Expanded(
+          child: Text(
+            'Frequência do Pilates',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: theme.colorScheme.onSurface,
+            ),
           ),
         ),
         IconButton(
@@ -206,6 +246,7 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
         children: [
           DropdownButtonFormField<String>(
             initialValue: _selectedClass,
+            isExpanded: true,
             decoration: InputDecoration(
               labelText: 'Turma',
               border: OutlineInputBorder(
@@ -216,14 +257,13 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
             items: _classFilterOptions.map((String value) {
               return DropdownMenuItem<String>(
                 value: value,
-                child: Text(value),
+                child: Text(value, overflow: TextOverflow.ellipsis),
               );
             }).toList(),
             onChanged: (String? newValue) {
-              setState(() {
-                _selectedClass = newValue!;
-                _filteredParticipants = _classClassFilter(newValue);
-              });
+              if (newValue != null) {
+                setState(() => _selectedClass = newValue);
+              }
             },
           ),
           const SizedBox(height: 12),
@@ -240,9 +280,9 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   prefixIcon: const Icon(Icons.calendar_today),
-                  hintText: '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}',
+                  hintText:
+                      '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}',
                 ),
-                onChanged: (value) {},
               ),
             ),
           ),
@@ -352,29 +392,39 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
 
         const SizedBox(height: 16),
 
-        _filteredParticipants.isEmpty
+        _finalFiltered.isEmpty
             ? const Center(child: Text('Nenhum participante encontrado'))
-            : Expanded(
-          child: ListView.separated(
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemCount: _filteredParticipants.length,
-            itemBuilder: (context, index) {
-              final participant = _filteredParticipants[index];
-              final isPresent = _presentParticipants.contains(participant.id);
-              final isAbsent = _absentParticipants.contains(participant.id);
+            : ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemCount: _finalFiltered.length,
+                itemBuilder: (context, index) {
+                  final participant = _finalFiltered[index];
+                  final isPresent = _presentParticipants.contains(
+                    participant.id,
+                  );
+                  final isAbsent = _absentParticipants.contains(participant.id);
 
-              return ParticipantAttendanceCard(
-                participant: participant,
-                isPresent: isPresent,
-                isAbsent: isAbsent,
-                onTogglePresent: () =>
-                    setState(() => _toggleAttendance(participant, AttendanceStatus.present)),
-                onToggleAbsent: () =>
-                    setState(() => _toggleAttendance(participant, AttendanceStatus.absent)),
-              );
-            },
-          ),
-        ),
+                  return ParticipantAttendanceCard(
+                    participant: participant,
+                    isPresent: isPresent,
+                    isAbsent: isAbsent,
+                    onTogglePresent: () => setState(
+                      () => _toggleAttendance(
+                        participant,
+                        AttendanceStatus.present,
+                      ),
+                    ),
+                    onToggleAbsent: () => setState(
+                      () => _toggleAttendance(
+                        participant,
+                        AttendanceStatus.absent,
+                      ),
+                    ),
+                  );
+                },
+              ),
       ],
     );
   }
@@ -407,14 +457,21 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
                         color: primaryColor.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: Icon(Icons.fitness_center, color: primaryColor, size: 28),
+                      child: Icon(
+                        Icons.fitness_center,
+                        color: primaryColor,
+                        size: 28,
+                      ),
                     ),
                     const SizedBox(width: 12),
-                    const Text(
-                      'Pilates FisioVida',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF2D2D2D),
+                    const Expanded(
+                      child: Text(
+                        'Pilates FisioVida',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF2D2D2D),
+                        ),
                       ),
                     ),
                   ],
@@ -438,7 +495,9 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
               itemBuilder: (context, index) {
                 return TabletMenuItem(
                   title: index == 0 ? 'Turma' : 'Data',
-                  onTap: () {},
+                  onTap: index == 0
+                      ? _showClassSelector
+                      : () => _selectDate(context),
                 );
               },
             ),
@@ -452,11 +511,15 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          'Frequência do Pilates',
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: theme.colorScheme.onSurface,
+        Expanded(
+          child: Text(
+            'Frequência do Pilates',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: theme.colorScheme.onSurface,
+            ),
           ),
         ),
         IconButton(
@@ -486,6 +549,7 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
           Expanded(
             child: DropdownButtonFormField<String>(
               initialValue: _selectedClass,
+              isExpanded: true,
               decoration: InputDecoration(
                 labelText: 'Turma',
                 border: OutlineInputBorder(
@@ -496,13 +560,13 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
               items: _classFilterOptions.map((String value) {
                 return DropdownMenuItem<String>(
                   value: value,
-                  child: Text(value),
+                  child: Text(value, overflow: TextOverflow.ellipsis),
                 );
               }).toList(),
               onChanged: (String? newValue) {
-                setState(() {
-                  _selectedClass = newValue!;
-                });
+                if (newValue != null) {
+                  setState(() => _selectedClass = newValue);
+                }
               },
             ),
           ),
@@ -520,9 +584,8 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
                     ),
                     prefixIcon: const Icon(Icons.calendar_today),
                     hintText:
-                    '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}',
+                        '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}',
                   ),
-                  onChanged: (value) {},
                 ),
               ),
             ),
@@ -596,36 +659,41 @@ class _PilatesAttendanceScreenState extends State<PilatesAttendanceScreen> {
 
         const SizedBox(height: 16),
 
-        _filteredParticipants.isEmpty
+        _finalFiltered.isEmpty
             ? const Center(child: Text('Nenhum participante encontrado'))
-            : Expanded(
-          child: ListView.separated(
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemCount: _filteredParticipants.length,
-            itemBuilder: (context, index) {
-              final participant = _filteredParticipants[index];
-              final isPresent = _presentParticipants.contains(participant.id);
-              final isAbsent = _absentParticipants.contains(participant.id);
+            : ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemCount: _finalFiltered.length,
+                itemBuilder: (context, index) {
+                  final participant = _finalFiltered[index];
+                  final isPresent = _presentParticipants.contains(
+                    participant.id,
+                  );
+                  final isAbsent = _absentParticipants.contains(participant.id);
 
-              return ParticipantAttendanceCard(
-                participant: participant,
-                isPresent: isPresent,
-                isAbsent: isAbsent,
-                onTogglePresent: () =>
-                    setState(() => _toggleAttendance(participant, AttendanceStatus.present)),
-                onToggleAbsent: () =>
-                    setState(() => _toggleAttendance(participant, AttendanceStatus.absent)),
-              );
-            },
-          ),
-        ),
+                  return ParticipantAttendanceCard(
+                    participant: participant,
+                    isPresent: isPresent,
+                    isAbsent: isAbsent,
+                    onTogglePresent: () => setState(
+                      () => _toggleAttendance(
+                        participant,
+                        AttendanceStatus.present,
+                      ),
+                    ),
+                    onToggleAbsent: () => setState(
+                      () => _toggleAttendance(
+                        participant,
+                        AttendanceStatus.absent,
+                      ),
+                    ),
+                  );
+                },
+              ),
       ],
     );
-  }
-
-  List<PilatesParticipant> _classClassFilter(String value) {
-    if (value == 'Todas as Turmas') return _searchFiltered;
-    return _searchFiltered.where((p) => p.className == value).toList();
   }
 }
 
@@ -649,137 +717,166 @@ class ParticipantAttendanceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return InkWell(
-      onTap: () {},
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-          border: Border.all(
-            color: isPresent
-                ? const Color(0xFF4A9C6A)
-                : (isAbsent ? Colors.red : theme.colorScheme.outline.withValues(alpha: 0.3)),
-            width: 2,
+    final statusColor = isPresent
+        ? const Color(0xFF4A9C6A)
+        : (isAbsent ? Colors.red : theme.colorScheme.outline);
+    final statusLabel = isPresent
+        ? 'Presente'
+        : (isAbsent ? 'Ausente' : 'Não registrado');
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
+        ],
+        border: Border.all(
+          color: isPresent
+              ? const Color(0xFF4A9C6A)
+              : (isAbsent
+                    ? Colors.red
+                    : theme.colorScheme.outline.withValues(alpha: 0.3)),
+          width: 2,
         ),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 24,
-              backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.1),
-              child: Text(
-                participant.name.isNotEmpty ? participant.name[0].toUpperCase() : '?',
-                style: TextStyle(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 18,
-                ),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 24,
+            backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.1),
+            child: Text(
+              participant.name.isNotEmpty
+                  ? participant.name[0].toUpperCase()
+                  : '?',
+              style: TextStyle(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w600,
+                fontSize: 18,
               ),
             ),
-            const SizedBox(width: 16),
+          ),
+          const SizedBox(width: 16),
 
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    participant.name,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    participant.className,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: isPresent
-                    ? const Color(0xFF4A9C6A).withValues(alpha: 0.1)
-                    : (isAbsent ? Colors.red.withValues(alpha: 0.1) : theme.colorScheme.outline.withValues(alpha: 0.1)),
-                borderRadius: BorderRadius.circular(20),
-                border: isPresent
-                    ? Border.all(color: const Color(0xFF4A9C6A), width: 1)
-                    : (isAbsent ? Border.all(color: Colors.red, width: 1) : null),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    isPresent ? Icons.check_circle : Icons.cancel,
-                    size: 14,
-                    color: isPresent ? const Color(0xFF4A9C6A) : Colors.red,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    isPresent ? 'Presente' : 'Ausente',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: isPresent ? const Color(0xFF4A9C6A) : Colors.red,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-
-            PopupMenuButton<AttendanceStatus>(
-              onSelected: (AttendanceStatus status) {},
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: AttendanceStatus.present,
-                  child: Row(
-                    children: [
-                      const Icon(Icons.check_circle, size: 18, color: Color(0xFF4A9C6A)),
-                      const SizedBox(width: 8),
-                      Text('Presente', style: TextStyle(fontSize: 12, color: Color(0xFF4A9C6A))),
-                    ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  participant.name,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                PopupMenuItem(
-                  value: AttendanceStatus.absent,
-                  child: Row(
-                    children: [
-                      const Icon(Icons.cancel, size: 18, color: Colors.red),
-                      const SizedBox(width: 8),
-                      Text('Ausente', style: TextStyle(fontSize: 12, color: Colors.red)),
-                    ],
+                Text(
+                  participant.className,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                   ),
                 ),
               ],
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surface,
-                  borderRadius: BorderRadius.circular(8),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 4,
+            ),
+          ),
+
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(20),
+              border: (isPresent || isAbsent)
+                  ? Border.all(color: statusColor, width: 1)
+                  : null,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isPresent
+                      ? Icons.check_circle
+                      : (isAbsent
+                            ? Icons.cancel
+                            : Icons.radio_button_unchecked),
+                  size: 14,
+                  color: statusColor,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  statusLabel,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: statusColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+
+          PopupMenuButton<AttendanceStatus>(
+            onSelected: (status) {
+              if (status == AttendanceStatus.present) {
+                onTogglePresent();
+              } else if (status == AttendanceStatus.absent) {
+                onToggleAbsent();
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: AttendanceStatus.present,
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.check_circle,
+                      size: 18,
+                      color: Color(0xFF4A9C6A),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Presente',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF4A9C6A)),
                     ),
                   ],
                 ),
-                child: Icon(Icons.tune, color: theme.colorScheme.onSurface.withValues(alpha: 0.5), size: 20),
+              ),
+              PopupMenuItem(
+                value: AttendanceStatus.absent,
+                child: Row(
+                  children: [
+                    const Icon(Icons.cancel, size: 18, color: Colors.red),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Ausente',
+                      style: TextStyle(fontSize: 12, color: Colors.red),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface,
+                borderRadius: BorderRadius.circular(8),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.04),
+                    blurRadius: 4,
+                  ),
+                ],
+              ),
+              child: Icon(
+                Icons.tune,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                size: 20,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -789,11 +886,7 @@ class TabletMenuItem extends StatelessWidget {
   final String title;
   final VoidCallback onTap;
 
-  const TabletMenuItem({
-    super.key,
-    required this.title,
-    required this.onTap,
-  });
+  const TabletMenuItem({super.key, required this.title, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -818,7 +911,10 @@ class TabletMenuItem extends StatelessWidget {
               ),
             ),
             const Spacer(),
-            Icon(Icons.chevron_right, color: theme.colorScheme.onSurface.withValues(alpha: 0.4)),
+            Icon(
+              Icons.chevron_right,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+            ),
           ],
         ),
       ),

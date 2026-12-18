@@ -68,7 +68,9 @@ class PatientCard extends StatelessWidget {
                     Text(
                       patient.specialty,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.6,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -77,13 +79,23 @@ class PatientCard extends StatelessWidget {
                         Icon(
                           Icons.access_time,
                           size: 14,
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.5,
+                          ),
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          'Última sessão: ${_formatDate(patient.lastSession)}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                        Expanded(
+                          child: Text(
+                            patient.lastSession == null
+                                ? 'Sem sessões'
+                                : 'Última sessão: ${_formatDate(patient.lastSession!)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.5,
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -119,11 +131,7 @@ class PatientCardCompact extends StatelessWidget {
   final Patient patient;
   final VoidCallback? onTap;
 
-  const PatientCardCompact({
-    super.key,
-    required this.patient,
-    this.onTap,
-  });
+  const PatientCardCompact({super.key, required this.patient, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -173,7 +181,9 @@ class PatientCardCompact extends StatelessWidget {
                     Text(
                       patient.specialty,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.6,
+                        ),
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

@@ -3,9 +3,16 @@ import 'package:app_flutter/models/patient.dart';
 import 'package:app_flutter/screens/new_session_screen.dart';
 import 'package:app_flutter/screens/patient_detail_screen.dart';
 import 'package:app_flutter/widgets/patient_card.dart';
+import 'package:app_flutter/widgets/custom_text_field.dart';
+import 'package:app_flutter/utils/validators.dart';
+import 'package:app_flutter/models/session.dart';
+
+enum _PatientSheetAction { edit, startSession }
 
 class PatientsScreen extends StatefulWidget {
-  const PatientsScreen({super.key});
+  final ValueChanged<Session> onSessionCreated;
+
+  const PatientsScreen({super.key, required this.onSessionCreated});
 
   @override
   State<PatientsScreen> createState() => _PatientsScreenState();
@@ -103,13 +110,19 @@ class _PatientsScreenState extends State<PatientsScreen> {
     var filtered = _allPatients;
 
     if (_searchQuery.isNotEmpty) {
-      filtered = filtered.where((p) =>
-          p.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          p.specialty.toLowerCase().contains(_searchQuery.toLowerCase())).toList();
+      filtered = filtered
+          .where(
+            (p) =>
+                p.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+                p.specialty.toLowerCase().contains(_searchQuery.toLowerCase()),
+          )
+          .toList();
     }
 
     if (_selectedFilter != 'Todos') {
-      filtered = filtered.where((p) => p.specialty.contains(_selectedFilter)).toList();
+      filtered = filtered
+          .where((p) => p.specialty.contains(_selectedFilter))
+          .toList();
     }
 
     return filtered;
@@ -125,6 +138,70 @@ class _PatientsScreenState extends State<PatientsScreen> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _showAddPatientSheet() async {
+    final patient = await showModalBottomSheet<Patient>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _AddPatientBottomSheet(
+        specialties: _specialties.where((item) => item != 'Todos').toList(),
+      ),
+    );
+    if (patient == null || !mounted) return;
+
+    setState(() {
+      _allPatients.insert(0, patient);
+      _selectedFilter = 'Todos';
+      _searchQuery = '';
+      _searchController.clear();
+    });
+  }
+
+  Future<void> _editPatient(Patient patient) async {
+    final updatedPatient = await showModalBottomSheet<Patient>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _AddPatientBottomSheet(
+        specialties: _specialties.where((item) => item != 'Todos').toList(),
+        patient: patient,
+      ),
+    );
+    if (updatedPatient == null || !mounted) return;
+
+    final index = _allPatients.indexWhere((item) => item.id == patient.id);
+    if (index == -1) {
+      throw StateError('Paciente não encontrado para edição.');
+    }
+
+    setState(() => _allPatients[index] = updatedPatient);
+  }
+
+  void _updatePatient(Patient updatedPatient) {
+    final index = _allPatients.indexWhere(
+      (patient) => patient.id == updatedPatient.id,
+    );
+    if (index == -1) {
+      throw StateError('Paciente não encontrado para atualização.');
+    }
+
+    setState(() => _allPatients[index] = updatedPatient);
+  }
+
+  void _deletePatient(Patient patient) {
+    final index = _allPatients.indexWhere((item) => item.id == patient.id);
+    if (index == -1) {
+      throw StateError('Paciente não encontrado para exclusão.');
+    }
+
+    setState(() {
+      _allPatients.removeAt(index);
+      _selectedFilter = 'Todos';
+      _searchQuery = '';
+      _searchController.clear();
+    });
   }
 
   @override
@@ -155,9 +232,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
                       ),
                       IconButton(
                         icon: Icon(Icons.add, color: primaryColor, size: 28),
-                        onPressed: () {
-                          // TODO: Novo paciente
-                        },
+                        tooltip: 'Novo paciente',
+                        onPressed: _showAddPatientSheet,
                       ),
                     ],
                   ),
@@ -168,10 +244,20 @@ class _PatientsScreenState extends State<PatientsScreen> {
                     controller: _searchController,
                     decoration: InputDecoration(
                       hintText: 'Buscar paciente...',
-                      prefixIcon: Icon(Icons.search, color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
+                      prefixIcon: Icon(
+                        Icons.search,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.5,
+                        ),
+                      ),
                       suffixIcon: _searchQuery.isNotEmpty
                           ? IconButton(
-                              icon: Icon(Icons.clear, color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
+                              icon: Icon(
+                                Icons.clear,
+                                color: theme.colorScheme.onSurface.withValues(
+                                  alpha: 0.5,
+                                ),
+                              ),
                               onPressed: () {
                                 _searchController.clear();
                                 setState(() => _searchQuery = '');
@@ -196,15 +282,26 @@ class _PatientsScreenState extends State<PatientsScreen> {
                         return FilterChip(
                           label: Text(specialty),
                           selected: isSelected,
-                          onSelected: (_) => setState(() => _selectedFilter = specialty),
+                          onSelected: (_) =>
+                              setState(() => _selectedFilter = specialty),
                           selectedColor: primaryColor.withValues(alpha: 0.15),
                           checkmarkColor: primaryColor,
                           labelStyle: TextStyle(
-                            color: isSelected ? primaryColor : theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                            color: isSelected
+                                ? primaryColor
+                                : theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.7,
+                                  ),
+                            fontWeight: isSelected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
                           ),
                           side: BorderSide(
-                            color: isSelected ? primaryColor : theme.colorScheme.outline.withValues(alpha: 0.3),
+                            color: isSelected
+                                ? primaryColor
+                                : theme.colorScheme.outline.withValues(
+                                    alpha: 0.3,
+                                  ),
                           ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(20),
@@ -235,8 +332,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
                         final patient = _filteredPatients[index];
                         return PatientCard(
                           patient: patient,
-                          onTap: () {
-                            _showPatientBottomSheet(context, patient);
+                          onTap: () async {
+                            await _showPatientBottomSheet(context, patient);
                           },
                         );
                       },
@@ -248,12 +345,15 @@ class _PatientsScreenState extends State<PatientsScreen> {
     );
   }
 
-  void _showPatientBottomSheet(BuildContext context, Patient patient) {
-    final theme = Theme.of(context);
+  Future<void> _showPatientBottomSheet(
+    BuildContext screenContext,
+    Patient patient,
+  ) async {
+    final theme = Theme.of(screenContext);
     final primaryColor = theme.colorScheme.primary;
 
-    showModalBottomSheet(
-      context: context,
+    final action = await showModalBottomSheet<_PatientSheetAction>(
+      context: screenContext,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => DraggableScrollableSheet(
@@ -284,9 +384,13 @@ class _PatientsScreenState extends State<PatientsScreen> {
                   children: [
                     CircleAvatar(
                       radius: 32,
-                      backgroundColor: patient.avatarColor.withValues(alpha: 0.1),
+                      backgroundColor: patient.avatarColor.withValues(
+                        alpha: 0.1,
+                      ),
                       child: Text(
-                        patient.name.isNotEmpty ? patient.name[0].toUpperCase() : '?',
+                        patient.name.isNotEmpty
+                            ? patient.name[0].toUpperCase()
+                            : '?',
                         style: TextStyle(
                           color: patient.avatarColor,
                           fontWeight: FontWeight.w600,
@@ -308,7 +412,9 @@ class _PatientsScreenState extends State<PatientsScreen> {
                           Text(
                             patient.specialty,
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.6,
+                              ),
                             ),
                           ),
                         ],
@@ -316,10 +422,9 @@ class _PatientsScreenState extends State<PatientsScreen> {
                     ),
                     IconButton(
                       icon: Icon(Icons.edit, color: primaryColor),
-                      onPressed: () {
-                        Navigator.pop(context);
-                        // TODO: Editar paciente
-                      },
+                      tooltip: 'Editar paciente',
+                      onPressed: () =>
+                          Navigator.pop(context, _PatientSheetAction.edit),
                     ),
                   ],
                 ),
@@ -347,9 +452,11 @@ class _PatientsScreenState extends State<PatientsScreen> {
                         _InfoRow(
                           icon: Icons.cake,
                           label: 'Data de nascimento',
-                          value: '${patient.birthDate!.day.toString().padLeft(2, '0')}/${patient.birthDate!.month.toString().padLeft(2, '0')}/${patient.birthDate!.year}',
+                          value:
+                              '${patient.birthDate!.day.toString().padLeft(2, '0')}/${patient.birthDate!.month.toString().padLeft(2, '0')}/${patient.birthDate!.year}',
                         ),
-                      if (patient.address != null && patient.address!.isNotEmpty)
+                      if (patient.address != null &&
+                          patient.address!.isNotEmpty)
                         _InfoRow(
                           icon: Icons.location_on,
                           label: 'Endereço',
@@ -374,7 +481,9 @@ class _PatientsScreenState extends State<PatientsScreen> {
                           child: Text(
                             'Histórico de sessões será carregado aqui',
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.5,
+                              ),
                             ),
                           ),
                         ),
@@ -394,7 +503,11 @@ class _PatientsScreenState extends State<PatientsScreen> {
                         Navigator.pop(context);
                         Navigator.of(context, rootNavigator: true).push(
                           MaterialPageRoute(
-                            builder: (_) => PatientDetailScreen(patient: patient),
+                            builder: (_) => PatientDetailScreen(
+                              patient: patient,
+                              onPatientUpdated: _updatePatient,
+                              onPatientDeleted: _deletePatient,
+                            ),
                           ),
                         );
                       },
@@ -436,8 +549,10 @@ class _PatientsScreenState extends State<PatientsScreen> {
                         Expanded(
                           child: ElevatedButton.icon(
                             onPressed: () {
-                              Navigator.pop(context);
-                              // TODO: Iniciar sessão
+                              Navigator.pop(
+                                context,
+                                _PatientSheetAction.startSession,
+                              );
                             },
                             icon: const Icon(Icons.play_arrow),
                             label: const Text('Iniciar Sessão'),
@@ -459,6 +574,26 @@ class _PatientsScreenState extends State<PatientsScreen> {
         ),
       ),
     );
+
+    if (!mounted) return;
+    if (action == _PatientSheetAction.edit) {
+      await _editPatient(patient);
+    } else if (action == _PatientSheetAction.startSession) {
+      await _startPatientSession(patient);
+    }
+  }
+
+  Future<void> _startPatientSession(Patient patient) async {
+    final session = await Navigator.of(context).push<Session>(
+      MaterialPageRoute(
+        builder: (_) => NewSessionScreen(
+          preSelectedPatient: patient,
+          startImmediately: true,
+        ),
+      ),
+    );
+    if (!mounted || session == null) return;
+    widget.onSessionCreated(session);
   }
 }
 
@@ -523,10 +658,7 @@ class _EmptyPatientsState extends StatelessWidget {
   final bool hasSearch;
   final VoidCallback? onClearSearch;
 
-  const _EmptyPatientsState({
-    this.hasSearch = false,
-    this.onClearSearch,
-  });
+  const _EmptyPatientsState({this.hasSearch = false, this.onClearSearch});
 
   @override
   Widget build(BuildContext context) {
@@ -554,7 +686,9 @@ class _EmptyPatientsState extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             Text(
-              hasSearch ? 'Nenhum paciente encontrado' : 'Nenhum paciente cadastrado',
+              hasSearch
+                  ? 'Nenhum paciente encontrado'
+                  : 'Nenhum paciente cadastrado',
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w600,
                 color: theme.colorScheme.onSurface,
@@ -578,7 +712,10 @@ class _EmptyPatientsState extends StatelessWidget {
                 icon: Icon(Icons.clear, color: primaryColor),
                 label: Text(
                   'Limpar busca',
-                  style: TextStyle(color: primaryColor, fontWeight: FontWeight.w500),
+                  style: TextStyle(
+                    color: primaryColor,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ],
@@ -587,4 +724,212 @@ class _EmptyPatientsState extends StatelessWidget {
       ),
     );
   }
+}
+
+class _AddPatientBottomSheet extends StatefulWidget {
+  final List<String> specialties;
+  final Patient? patient;
+
+  const _AddPatientBottomSheet({required this.specialties, this.patient});
+
+  @override
+  State<_AddPatientBottomSheet> createState() => _AddPatientBottomSheetState();
+}
+
+class _AddPatientBottomSheetState extends State<_AddPatientBottomSheet> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _emailController = TextEditingController();
+  late String _selectedSpecialty;
+  DateTime? _birthDate;
+
+  @override
+  void initState() {
+    super.initState();
+    final patient = widget.patient;
+    _nameController.text = patient?.name ?? '';
+    _phoneController.text = patient?.phone ?? '';
+    _emailController.text = patient?.email ?? '';
+    _selectedSpecialty = patient?.specialty ?? widget.specialties.first;
+    _birthDate = patient?.birthDate;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final primaryColor = theme.colorScheme.primary;
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        24,
+        24,
+        24,
+        MediaQuery.of(context).viewInsets.bottom + 24,
+      ),
+      child: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.patient == null ? 'Novo paciente' : 'Editar paciente',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              CustomTextField(
+                controller: _nameController,
+                label: 'Nome completo',
+                hintText: 'Ex.: Ana Paula Ferreira',
+                prefixIcon: const Icon(Icons.person_outline),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Informe o nome'
+                    : null,
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedSpecialty,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Especialidade'),
+                items: widget.specialties
+                    .map(
+                      (specialty) => DropdownMenuItem(
+                        value: specialty,
+                        child: Text(specialty),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _selectedSpecialty = value);
+                  }
+                },
+              ),
+              const SizedBox(height: 16),
+              CustomTextField(
+                controller: _phoneController,
+                label: 'Telefone (opcional)',
+                hintText: '(11) 99999-9999',
+                keyboardType: TextInputType.phone,
+                prefixIcon: const Icon(Icons.phone_outlined),
+              ),
+              const SizedBox(height: 16),
+              CustomTextField(
+                controller: _emailController,
+                label: 'E-mail (opcional)',
+                hintText: 'paciente@email.com',
+                keyboardType: TextInputType.emailAddress,
+                prefixIcon: const Icon(Icons.email_outlined),
+                validator: (value) {
+                  if (value == null ||
+                      value.trim().isEmpty ||
+                      isValidEmail(value)) {
+                    return null;
+                  }
+                  return 'E-mail inválido';
+                },
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: _selectBirthDate,
+                icon: const Icon(Icons.calendar_today_outlined),
+                label: Text(
+                  _birthDate == null
+                      ? 'Data de nascimento (opcional)'
+                      : 'Nascimento: ${_formatDate(_birthDate!)}',
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: primaryColor,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+              ),
+              if (_birthDate != null)
+                TextButton(
+                  onPressed: () => setState(() => _birthDate = null),
+                  child: const Text('Remover data de nascimento'),
+                ),
+              const SizedBox(height: 24),
+              ElevatedButton.icon(
+                onPressed: _savePatient,
+                icon: Icon(
+                  widget.patient == null
+                      ? Icons.person_add_alt_1
+                      : Icons.save_outlined,
+                ),
+                label: Text(
+                  widget.patient == null
+                      ? 'Salvar paciente'
+                      : 'Salvar alterações',
+                ),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _selectBirthDate() async {
+    final now = DateTime.now();
+    final selectedDate = await showDatePicker(
+      context: context,
+      initialDate: _birthDate ?? now,
+      firstDate: DateTime(1900),
+      lastDate: now,
+    );
+    if (selectedDate != null) {
+      setState(() => _birthDate = selectedDate);
+    }
+  }
+
+  void _savePatient() {
+    if (!_formKey.currentState!.validate()) return;
+
+    final email = _emailController.text.trim();
+    final phone = _phoneController.text.trim();
+    final existingPatient = widget.patient;
+    Navigator.of(context).pop(
+      Patient(
+        id:
+            existingPatient?.id ??
+            DateTime.now().microsecondsSinceEpoch.toString(),
+        name: _nameController.text.trim(),
+        specialty: _selectedSpecialty,
+        lastSession: existingPatient?.lastSession,
+        avatarColor:
+            existingPatient?.avatarColor ??
+            Theme.of(context).colorScheme.primary,
+        phone: phone.isEmpty ? null : phone,
+        email: email.isEmpty ? null : email,
+        birthDate: _birthDate,
+        address: existingPatient?.address,
+        notes: existingPatient?.notes,
+      ),
+    );
+  }
+
+  String _formatDate(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}/'
+      '${date.month.toString().padLeft(2, '0')}/'
+      '${date.year}';
 }
