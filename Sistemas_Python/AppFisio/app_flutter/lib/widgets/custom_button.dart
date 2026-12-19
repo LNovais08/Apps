@@ -41,15 +41,15 @@ class CustomButton extends StatelessWidget {
             ),
           )
         else ...[
-          if (prefixIcon != null) ...[
-            prefixIcon!,
-            const SizedBox(width: 8),
-          ],
-          Text(
-            text,
-            style: theme.textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: isOutlined ? primaryColor : Colors.white,
+          if (prefixIcon != null) ...[prefixIcon!, const SizedBox(width: 8)],
+          Flexible(
+            child: Text(
+              text,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: isOutlined ? primaryColor : Colors.white,
+              ),
             ),
           ),
         ],
