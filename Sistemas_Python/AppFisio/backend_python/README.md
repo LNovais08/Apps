@@ -2,7 +2,10 @@
 
 ## Iniciar no Windows
 
-No PowerShell, na pasta `backend_python`:
+A tarefa **Iniciar AppFisio no navegador** do workspace inicia a API em segundo
+plano e depois o app Flutter. Se a API já estiver ativa, a tarefa reutiliza-a.
+
+Para iniciar a API manualmente, no PowerShell, na pasta `backend_python`:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -11,6 +14,9 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 Mantenha esse terminal aberto enquanto usa a API. Confirme que iniciou acessando
 `http://127.0.0.1:8000/health`; a resposta esperada e `{"status":"ok"}`.
+
+O script `start_api.ps1` é usado pela tarefa do workspace e requer o ambiente
+Python em `backend_python\.venv`.
 
 A documentacao interativa fica em `http://127.0.0.1:8000/docs`.
 
