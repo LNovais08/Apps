@@ -1,6 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:app_flutter/widgets/custom_button.dart';
 import 'package:app_flutter/screens/pilates_participants_screen.dart';
+import 'package:app_flutter/screens/pilates_attendance_screen.dart';
+import 'package:app_flutter/screens/pilates_class_enrollments_screen.dart';
+import 'package:app_flutter/models/pilates_class.dart';
+import 'package:app_flutter/services/api_client.dart';
+import 'package:app_flutter/widgets/form_submission.dart';
 
 class PilatesScreen extends StatefulWidget {
   const PilatesScreen({super.key});
@@ -11,50 +16,11 @@ class PilatesScreen extends StatefulWidget {
 
 class _PilatesScreenState extends State<PilatesScreen> {
   int _selectedIndex = 0;
-  final List<_AttendanceRecord> _registeredAttendanceRecords = [];
-  final List<_PilatesClass> _classes = [
-    _PilatesClass(
-      name: 'Pilates Solo Iniciante',
-      schedule: 'Seg/Qua/Sex • 07:00 - 08:00',
-      instructor: 'Dra. Marina Souza',
-      capacity: '8/12 vagas',
-      status: ClassStatus.active,
-      color: const Color(0xFF6A4A9C),
-    ),
-    _PilatesClass(
-      name: 'Pilates Aparelhos Intermediário',
-      schedule: 'Ter/Qui • 18:00 - 19:30',
-      instructor: 'Dr. Rafael Lima',
-      capacity: '6/8 vagas',
-      status: ClassStatus.active,
-      color: const Color(0xFF4A9C6A),
-    ),
-    _PilatesClass(
-      name: 'Pilates Gestante',
-      schedule: 'Sáb • 09:00 - 10:00',
-      instructor: 'Dra. Carolina Mendes',
-      capacity: '10/10 vagas',
-      status: ClassStatus.full,
-      color: const Color(0xFF9C6A4A),
-    ),
-    _PilatesClass(
-      name: 'Pilates Reabilitação Lombar',
-      schedule: 'Seg/Qua • 14:00 - 15:00',
-      instructor: 'Dr. André Costa',
-      capacity: '4/6 vagas',
-      status: ClassStatus.active,
-      color: const Color(0xFF4A6A9C),
-    ),
-    _PilatesClass(
-      name: 'Pilates Avançado',
-      schedule: 'Ter/Qui/Sex • 06:30 - 07:30',
-      instructor: 'Dra. Marina Souza',
-      capacity: '2/8 vagas',
-      status: ClassStatus.upcoming,
-      color: const Color(0xFF9C4A8A),
-    ),
-  ];
-
+  List<PilatesClass> _realClasses = [];
+  bool _showArchived = false;
+  bool _loadingClasses = true;
+  String? _classError;
+  int _loadGeneration = 0;
   final List<_PilatesMenuItem> _menuItems = [
     _PilatesMenuItem(
       index: 0,
@@ -85,6 +51,38 @@ class _PilatesScreenState extends State<PilatesScreen> {
       color: const Color(0xFF4A6A9C),
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadClasses();
+  }
+
+  Future<void> _loadClasses() async {
+    final generation = ++_loadGeneration;
+    setState(() {
+      _loadingClasses = true;
+      _classError = null;
+    });
+    try {
+      final groups = await ApiClient.instance.listPilatesClasses(
+        archived: _showArchived,
+      );
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _realClasses = groups;
+        _loadingClasses = false;
+      });
+    } on SessionExpiredException {
+      if (mounted && generation == _loadGeneration) returnToLogin(context);
+    } on ApiException catch (error) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _loadingClasses = false;
+        _classError = error.message;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -382,7 +380,7 @@ class _PilatesScreenState extends State<PilatesScreen> {
       case 1:
         return _buildParticipantsTab(theme);
       case 2:
-        return _buildAttendanceTab(theme);
+        return const PilatesAttendanceScreen(embedded: true);
       case 3:
         return _buildContributionsTab(theme);
       default:
@@ -391,47 +389,104 @@ class _PilatesScreenState extends State<PilatesScreen> {
   }
 
   // ========== TURMAS ==========
-  void _showClassDetails(_PilatesClass pilatesClass) {
-    showDialog<void>(
+  Future<void> _showClassDetails(PilatesClass pilatesClass) async {
+    try {
+      pilatesClass = await ApiClient.instance.getPilatesClass(pilatesClass.id);
+    } on SessionExpiredException {
+      if (mounted) returnToLogin(context);
+      return;
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+      return;
+    }
+    if (!mounted) return;
+    final action = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(pilatesClass.name),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _PilatesDetailRow(
-              label: 'Instrutor',
-              value: pilatesClass.instructor,
+      builder: (context) => _ClassDetailsDialog(pilatesClass: pilatesClass),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'enrollments') {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              PilatesClassEnrollmentsScreen(classId: pilatesClass.id),
+        ),
+      );
+      if (mounted) await _loadClasses();
+      return;
+    }
+    if (action == 'edit') {
+      await _showNewClassDialog(pilatesClass);
+      return;
+    }
+    if (action == 'archive') {
+      try {
+        pilatesClass = await ApiClient.instance.getPilatesClass(
+          pilatesClass.id,
+        );
+      } on SessionExpiredException {
+        if (mounted) returnToLogin(context);
+        return;
+      } on ApiException catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(error.message)));
+        }
+        return;
+      }
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Arquivar turma?'),
+          content: Text(
+            'Esta turma possui ${pilatesClass.participantCount} participante(s) vinculado(s). '
+            'Os vínculos e participantes serão preservados. Revise compromissos futuros; '
+            'nada será cancelado automaticamente.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
             ),
-            _PilatesDetailRow(label: 'Horário', value: pilatesClass.schedule),
-            _PilatesDetailRow(label: 'Vagas', value: pilatesClass.capacity),
-            _PilatesDetailRow(
-              label: 'Status',
-              value: pilatesClass.statusLabel,
-              valueColor: pilatesClass.statusColor,
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Arquivar'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Fechar'),
-          ),
-        ],
-      ),
-    );
+      );
+      if (!mounted || confirmed != true) return;
+    }
+    try {
+      if (action == 'archive') {
+        await ApiClient.instance.archivePilatesClass(pilatesClass.id);
+      } else {
+        await ApiClient.instance.restorePilatesClass(pilatesClass.id);
+      }
+      if (mounted) await _loadClasses();
+    } on SessionExpiredException {
+      if (mounted) returnToLogin(context);
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    }
   }
 
-  Future<void> _showNewClassDialog() async {
-    final newClass = await showDialog<_PilatesClass>(
+  Future<void> _showNewClassDialog([PilatesClass? existing]) async {
+    await showDialog<PilatesClass>(
       context: context,
       builder: (_) => _NewPilatesClassDialog(
         classColor: Theme.of(context).colorScheme.primary,
+        existing: existing,
       ),
     );
-    if (!mounted || newClass == null) return;
-    setState(() => _classes.add(newClass));
+    if (mounted) await _loadClasses();
   }
 
   Widget _buildClassesTab(ThemeData theme) {
@@ -442,7 +497,7 @@ class _PilatesScreenState extends State<PilatesScreen> {
           children: [
             Expanded(
               child: Text(
-                'Turmas Ativas',
+                'Turmas',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleLarge?.copyWith(
@@ -452,7 +507,9 @@ class _PilatesScreenState extends State<PilatesScreen> {
             ),
             CustomButton(
               text: 'Nova Turma',
-              onPressed: _showNewClassDialog,
+              onPressed: _loadingClasses || _classError != null
+                  ? null
+                  : () => _showNewClassDialog(),
               prefixIcon: const Icon(Icons.add, size: 18),
               width: 220,
               height: 40,
@@ -460,18 +517,49 @@ class _PilatesScreenState extends State<PilatesScreen> {
           ],
         ),
         const SizedBox(height: 16),
-        ListView.separated(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: _classes.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 12),
-          itemBuilder: (context, index) {
-            return _ClassCard(
-              pilatesClass: _classes[index],
-              onTap: () => _showClassDetails(_classes[index]),
-            );
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: false, label: Text('Ativas')),
+            ButtonSegment(value: true, label: Text('Arquivadas')),
+          ],
+          selected: {_showArchived},
+          onSelectionChanged: (value) {
+            setState(() => _showArchived = value.first);
+            _loadClasses();
           },
         ),
+        const SizedBox(height: 16),
+        if (_loadingClasses)
+          const Center(child: CircularProgressIndicator())
+        else if (_classError != null)
+          Column(
+            children: [
+              Text(_classError!, textAlign: TextAlign.center),
+              TextButton(
+                onPressed: _loadClasses,
+                child: const Text('Tentar novamente'),
+              ),
+            ],
+          )
+        else if (_realClasses.isEmpty)
+          Text(
+            _showArchived
+                ? 'Nenhuma turma arquivada.'
+                : 'Nenhuma turma cadastrada.',
+          )
+        else
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _realClasses.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
+            itemBuilder: (context, index) {
+              return _ClassCard(
+                pilatesClass: _realClasses[index],
+                onTap: () => _showClassDetails(_realClasses[index]),
+              );
+            },
+          ),
       ],
     );
   }
@@ -528,233 +616,6 @@ class _PilatesScreenState extends State<PilatesScreen> {
   }
 
   // ========== FREQUÊNCIA ==========
-  void _showAttendanceDetails(_AttendanceRecord record) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Detalhes da frequência'),
-        scrollable: true,
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _PilatesDetailRow(label: 'Turma', value: record.className),
-            _PilatesDetailRow(label: 'Data', value: record.formattedDate),
-            _PilatesDetailRow(
-              label: 'Presença',
-              value:
-                  '${record.present}/${record.total} '
-                  '(${(record.percentage * 100).toInt()}%)',
-            ),
-            const Divider(height: 24),
-            Text(
-              'Participantes registrados',
-              style: Theme.of(context).textTheme.titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 8),
-            if (record.records.isEmpty)
-              const Text('Nenhum participante registrado.')
-            else
-              ...record.records.map((attendance) {
-                final status = attendance['status'] as AttendanceStatus;
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(status.icon, color: status.color),
-                  title: Text(attendance['name'] as String),
-                  subtitle: Text(
-                    '${status.label} • ${attendance['time'] as String}',
-                  ),
-                  dense: true,
-                );
-              }),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Fechar'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showRegisterAttendanceDialog() async {
-    final submission = await showDialog<_AttendanceSubmission>(
-      context: context,
-      builder: (_) => _RegisterAttendanceDialog(
-        classNames: _classes.map((pilatesClass) => pilatesClass.name).toList(),
-      ),
-    );
-    if (!mounted || submission == null) return;
-
-    final now = DateTime.now();
-    final date = DateTime(now.year, now.month, now.day);
-    final time =
-        '${now.hour.toString().padLeft(2, '0')}:'
-        '${now.minute.toString().padLeft(2, '0')}';
-    final isPresent =
-        submission.status == AttendanceStatus.present ||
-        submission.status == AttendanceStatus.late;
-    _AttendanceRecord? existingRecord;
-    for (final record in _registeredAttendanceRecords) {
-      if (record.className == submission.className &&
-          record.date.year == date.year &&
-          record.date.month == date.month &&
-          record.date.day == date.day) {
-        existingRecord = record;
-        break;
-      }
-    }
-
-    setState(() {
-      if (existingRecord == null) {
-        _registeredAttendanceRecords.insert(
-          0,
-          _AttendanceRecord(
-            className: submission.className,
-            date: date,
-            present: isPresent ? 1 : 0,
-            total: 1,
-            records: [
-              {
-                'name': submission.participantName,
-                'status': submission.status,
-                'time': time,
-              },
-            ],
-          ),
-        );
-      } else {
-        existingRecord.records.add({
-          'name': submission.participantName,
-          'status': submission.status,
-          'time': time,
-        });
-        existingRecord.total++;
-        if (isPresent) existingRecord.present++;
-      }
-    });
-  }
-
-  Widget _buildAttendanceTab(ThemeData theme) {
-    final today = DateTime.now();
-    final attendanceRecords = [
-      ..._registeredAttendanceRecords,
-      _AttendanceRecord(
-        className: 'Pilates Solo Iniciante',
-        date: today.subtract(const Duration(days: 1)),
-        present: 10,
-        total: 12,
-        records: [
-          {
-            'name': 'Ana Paula Ferreira',
-            'status': AttendanceStatus.present,
-            'time': '07:00',
-          },
-          {
-            'name': 'Juliana Costa',
-            'status': AttendanceStatus.present,
-            'time': '07:02',
-          },
-          {
-            'name': 'Fernanda Lima',
-            'status': AttendanceStatus.late,
-            'time': '07:15',
-          },
-          {
-            'name': 'Roberto Alves',
-            'status': AttendanceStatus.absent,
-            'time': '--:--',
-          },
-        ],
-      ),
-      _AttendanceRecord(
-        className: 'Pilates Aparelhos Intermediário',
-        date: today.subtract(const Duration(days: 2)),
-        present: 7,
-        total: 8,
-        records: [
-          {
-            'name': 'Carlos Eduardo Lima',
-            'status': AttendanceStatus.present,
-            'time': '18:00',
-          },
-          {
-            'name': 'Mariana Santos',
-            'status': AttendanceStatus.present,
-            'time': '17:58',
-          },
-          {
-            'name': 'Pedro Henrique',
-            'status': AttendanceStatus.absent,
-            'time': '--:--',
-          },
-        ],
-      ),
-      _AttendanceRecord(
-        className: 'Pilates Reabilitação Lombar',
-        date: today.subtract(const Duration(days: 3)),
-        present: 5,
-        total: 6,
-        records: [
-          {
-            'name': 'Roberto Alves',
-            'status': AttendanceStatus.present,
-            'time': '14:00',
-          },
-          {
-            'name': 'Sofia Ribeiro',
-            'status': AttendanceStatus.present,
-            'time': '13:55',
-          },
-        ],
-      ),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Frequência Recente',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            CustomButton(
-              text: 'Registrar',
-              onPressed: _showRegisterAttendanceDialog,
-              prefixIcon: const Icon(Icons.check_circle_outline, size: 18),
-              width: 210,
-              height: 40,
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        ListView.separated(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: attendanceRecords.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 16),
-          itemBuilder: (context, index) {
-            return _AttendanceCard(
-              record: attendanceRecords[index],
-              onTap: () => _showAttendanceDetails(attendanceRecords[index]),
-            );
-          },
-        ),
-      ],
-    );
-  }
-
-  // ========== CONTRIBUIÇÕES ==========
   void _showContributionDetails(_Contribution contribution) {
     showDialog<void>(
       context: context,
@@ -931,96 +792,472 @@ class _PilatesMenuItem {
   });
 }
 
-enum ClassStatus { active, full, upcoming, inactive }
+class _ClassDetailsDialog extends StatelessWidget {
+  const _ClassDetailsDialog({required this.pilatesClass});
 
-class _PilatesClass {
-  final String name;
-  final String schedule;
-  final String instructor;
-  final String capacity;
-  final ClassStatus status;
-  final Color color;
+  final PilatesClass pilatesClass;
 
-  const _PilatesClass({
-    required this.name,
-    required this.schedule,
-    required this.instructor,
-    required this.capacity,
-    required this.status,
-    required this.color,
-  });
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+    const borderColor = Color(0xFFD8CADC);
+    final details = <(String, String)>[
+      ('Instrutor', pilatesClass.instructor),
+      ('Horário', pilatesClass.schedule),
+      ('Capacidade', '${pilatesClass.capacity}'),
+      ('Participantes vinculados', '${pilatesClass.participantCount}'),
+      (
+        'Vagas disponíveis',
+        '${(pilatesClass.capacity - pilatesClass.participantCount).clamp(0, pilatesClass.capacity)}',
+      ),
+      ('Lista de espera', '${pilatesClass.waitingCount}'),
+    ];
+    final textButtonStyle = TextButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      minimumSize: const Size(0, 48),
+      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+      foregroundColor: primary,
+    );
 
-  String get statusLabel {
-    switch (status) {
-      case ClassStatus.active:
-        return 'Ativa';
-      case ClassStatus.full:
-        return 'Lotada';
-      case ClassStatus.upcoming:
-        return 'Próxima';
-      case ClassStatus.inactive:
-        return 'Inativa';
-    }
+    return AlertDialog(
+      backgroundColor: const Color(0xFFEEE8EF),
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      titlePadding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'DETALHES DA TURMA',
+            style: TextStyle(
+              color: primary,
+              fontSize: 11,
+              letterSpacing: 1.1,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            pilatesClass.name,
+            style: theme.textTheme.headlineSmall?.copyWith(
+              color: const Color(0xFF17131A),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18),
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF9F5FA),
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: borderColor),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final (label, value) in details) ...[
+                      _ClassDetailLine(label: label, value: Text(value)),
+                      const Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: borderColor,
+                      ),
+                    ],
+                    _ClassDetailLine(
+                      label: 'Status',
+                      value: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: pilatesClass.archived
+                              ? const Color(0xFFE6E2E6)
+                              : const Color(0xFFE2F0E3),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.circle,
+                              size: 6,
+                              color: pilatesClass.archived
+                                  ? Colors.grey.shade700
+                                  : const Color(0xFF16822B),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              pilatesClass.archived ? 'Arquivada' : 'Ativa',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: pilatesClass.archived
+                                    ? Colors.grey.shade800
+                                    : const Color(0xFF126E24),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Divider(height: 1, thickness: 1, color: borderColor),
+            ],
+          ),
+        ),
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+      buttonPadding: EdgeInsets.zero,
+      actions: [
+        SizedBox(
+          width: double.maxFinite,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              TextButton(
+                style: textButtonStyle.copyWith(
+                  foregroundColor: const WidgetStatePropertyAll(
+                    Color(0xFF17131A),
+                  ),
+                ),
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Fechar'),
+              ),
+              TextButton(
+                style: textButtonStyle,
+                onPressed: () => Navigator.pop(
+                  context,
+                  pilatesClass.archived ? 'restore' : 'archive',
+                ),
+                child: Text(pilatesClass.archived ? 'Restaurar' : 'Arquivar'),
+              ),
+              if (!pilatesClass.archived)
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: primary,
+                    side: const BorderSide(color: borderColor),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    minimumSize: const Size(0, 48),
+                    textStyle: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => Navigator.pop(context, 'edit'),
+                  child: const Text('Editar'),
+                ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  minimumSize: const Size(0, 48),
+                  textStyle: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () => Navigator.pop(context, 'enrollments'),
+                child: const Text('Inscrições'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
+}
 
-  Color get statusColor {
-    switch (status) {
-      case ClassStatus.active:
-        return const Color(0xFF4A9C6A);
-      case ClassStatus.full:
-        return Colors.red;
-      case ClassStatus.upcoming:
-        return const Color(0xFF9C6A4A);
-      case ClassStatus.inactive:
-        return Colors.grey;
-    }
+class _ClassDetailLine extends StatelessWidget {
+  const _ClassDetailLine({required this.label, required this.value});
+
+  final String label;
+  final Widget value;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 40),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 5,
+              child: Text(
+                label,
+                style: const TextStyle(color: Color(0xFF28212C), fontSize: 13),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 7,
+              child: DefaultTextStyle(
+                style: const TextStyle(
+                  color: Color(0xFF17131A),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+                textAlign: TextAlign.right,
+                child: Align(alignment: Alignment.centerRight, child: value),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
 class _NewPilatesClassDialog extends StatefulWidget {
   final Color classColor;
+  final PilatesClass? existing;
 
-  const _NewPilatesClassDialog({required this.classColor});
+  const _NewPilatesClassDialog({required this.classColor, this.existing});
 
   @override
   State<_NewPilatesClassDialog> createState() => _NewPilatesClassDialogState();
 }
 
-class _NewPilatesClassDialogState extends State<_NewPilatesClassDialog> {
+class _NewPilatesClassDialogState extends State<_NewPilatesClassDialog>
+    with FormSubmission {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  final _scheduleController = TextEditingController();
   final _instructorController = TextEditingController();
   final _capacityController = TextEditingController();
+  final _requestId = newRequestId();
+  final _days = <int>{};
+  TimeOfDay? _startTime;
+  TimeOfDay? _endTime;
+  String? _legacySchedule;
+  static const _dayNames = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    if (existing != null) {
+      _nameController.text = existing.name;
+      _readSchedule(existing.schedule);
+      _instructorController.text = existing.instructor;
+      _capacityController.text = '${existing.capacity}';
+    }
+  }
 
   @override
   void dispose() {
     _nameController.dispose();
-    _scheduleController.dispose();
     _instructorController.dispose();
     _capacityController.dispose();
     super.dispose();
   }
 
-  void _createClass() {
+  Future<void> _createClass() async {
     if (_formKey.currentState?.validate() != true) return;
+    final capacity = int.parse(_capacityController.text.trim());
+    final existing = widget.existing;
+    if (existing != null && capacity < existing.participantCount) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Reduzir capacidade?'),
+          content: const Text(
+            'Os primeiros inscritos excedentes serão movidos para o fim da lista de espera.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Confirmar'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+    }
 
-    Navigator.of(context).pop(
-      _PilatesClass(
-        name: _nameController.text.trim(),
-        schedule: _scheduleController.text.trim(),
-        instructor: _instructorController.text.trim(),
-        capacity: '0/${int.parse(_capacityController.text.trim())} vagas',
-        status: ClassStatus.active,
-        color: widget.classColor,
+    final group = PilatesClass(
+      id: widget.existing?.id ?? '',
+      name: _nameController.text.trim(),
+      schedule: _days.isEmpty && _startTime == null
+          ? _legacySchedule!
+          : '${_dayLabel()} • ${_formatTime(_startTime!)}${_endTime == null ? '' : ' - ${_formatTime(_endTime!)}'}',
+      instructor: _instructorController.text.trim(),
+      capacity: capacity,
+      color: widget.existing?.color ?? widget.classColor,
+    );
+    submit(
+      () => widget.existing == null
+          ? ApiClient.instance.createPilatesClass(group, requestId: _requestId)
+          : ApiClient.instance.updatePilatesClass(group),
+    );
+  }
+
+  String _formatTime(TimeOfDay time) =>
+      '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+
+  String _dayLabel() => [
+    for (var i = 0; i < _dayNames.length; i++)
+      if (_days.contains(i)) _dayNames[i],
+  ].join('/');
+
+  void _readSchedule(String text) {
+    final match = RegExp(
+      r'^\s*([A-Za-zÀ-ÿ]+(?:\s*[/,]\s*[A-Za-zÀ-ÿ]+)*)\s*(?:•\s*)?(\d{1,2})(?::(\d{2})|h)?(?:\s*-\s*(\d{1,2})(?::(\d{2})|h)?)?\s*$',
+      caseSensitive: false,
+    ).firstMatch(text);
+    if (match == null) {
+      _legacySchedule = text;
+      return;
+    }
+    const aliases = {
+      'seg': 0,
+      'segunda': 0,
+      'ter': 1,
+      'terça': 1,
+      'terca': 1,
+      'qua': 2,
+      'quarta': 2,
+      'qui': 3,
+      'quinta': 3,
+      'sex': 4,
+      'sexta': 4,
+      'sáb': 5,
+      'sab': 5,
+      'sábado': 5,
+      'sabado': 5,
+      'dom': 6,
+      'domingo': 6,
+    };
+    final parsedDays = <int>{};
+    for (final name in match.group(1)!.split(RegExp(r'[/,]'))) {
+      final day = aliases[name.trim().toLowerCase()];
+      if (day == null) {
+        _legacySchedule = text;
+        return;
+      }
+      parsedDays.add(day);
+    }
+    TimeOfDay? parseTime(String? hours, String? minutes) {
+      if (hours == null) return null;
+      final hour = int.parse(hours);
+      final minute = int.parse(minutes ?? '0');
+      if (hour > 23 || minute > 59) return null;
+      return TimeOfDay(hour: hour, minute: minute);
+    }
+
+    final start = parseTime(match.group(2), match.group(3));
+    final end = parseTime(match.group(4), match.group(5));
+    if (start == null || (match.group(4) != null && end == null)) {
+      _legacySchedule = text;
+      return;
+    }
+    _days.addAll(parsedDays);
+    _startTime = start;
+    _endTime = end;
+  }
+
+  Future<void> _selectDays() async {
+    final selected = Set<int>.of(_days);
+    final result = await showDialog<Set<int>>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Dias da semana'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < _dayNames.length; i++)
+                    CheckboxListTile(
+                      title: Text(_dayNames[i]),
+                      value: selected.contains(i),
+                      onChanged: (value) => update(() {
+                        if (value == true) {
+                          selected.add(i);
+                        } else {
+                          selected.remove(i);
+                        }
+                      }),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, selected),
+              child: const Text('Confirmar'),
+            ),
+          ],
+        ),
       ),
     );
+    if (result != null && mounted) {
+      setState(() {
+        _days
+          ..clear()
+          ..addAll(result);
+      });
+    }
+  }
+
+  Future<void> _selectTime({required bool end}) async {
+    final result = await showTimePicker(
+      context: context,
+      initialTime:
+          (end ? _endTime : _startTime) ?? const TimeOfDay(hour: 8, minute: 0),
+    );
+    if (result != null && mounted) {
+      setState(() {
+        if (end) {
+          _endTime = result;
+        } else {
+          _startTime = result;
+        }
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Nova Turma'),
+      title: Text(widget.existing == null ? 'Nova Turma' : 'Editar Turma'),
       content: SizedBox(
         width: double.maxFinite,
         child: SingleChildScrollView(
@@ -1040,17 +1277,85 @@ class _NewPilatesClassDialogState extends State<_NewPilatesClassDialog> {
                       ? 'Informe o nome da turma'
                       : null,
                 ),
+                buildSaveError(context),
                 const SizedBox(height: 12),
-                TextFormField(
-                  controller: _scheduleController,
-                  decoration: const InputDecoration(
-                    labelText: 'Dias e horário',
-                    hintText: 'Ex.: Seg/Qua • 07:00 - 08:00',
-                    border: OutlineInputBorder(),
+                if (_legacySchedule != null) ...[
+                  Text(
+                    'Horário anterior: $_legacySchedule. Selecione dias e horário para substituí-lo.',
                   ),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Informe os dias e o horário'
+                  const SizedBox(height: 12),
+                ],
+                FormField<Set<int>>(
+                  validator: (_) =>
+                      _days.isEmpty &&
+                          !(_legacySchedule != null &&
+                              _startTime == null &&
+                              _endTime == null)
+                      ? 'Selecione os dias da turma'
                       : null,
+                  builder: (field) => InkWell(
+                    onTap: _selectDays,
+                    child: InputDecorator(
+                      decoration: InputDecoration(
+                        labelText: 'Dias da semana',
+                        prefixIcon: const Icon(Icons.calendar_today),
+                        border: const OutlineInputBorder(),
+                        errorText: field.errorText,
+                      ),
+                      child: Text(
+                        _days.isEmpty ? 'Selecionar dias' : _dayLabel(),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FormField<TimeOfDay>(
+                  validator: (_) =>
+                      _startTime == null &&
+                          !(_legacySchedule != null &&
+                              _days.isEmpty &&
+                              _endTime == null)
+                      ? 'Selecione o horário'
+                      : null,
+                  builder: (field) => InkWell(
+                    onTap: () => _selectTime(end: false),
+                    child: InputDecorator(
+                      decoration: InputDecoration(
+                        labelText: 'Horário de início',
+                        prefixIcon: const Icon(Icons.access_time),
+                        border: const OutlineInputBorder(),
+                        errorText: field.errorText,
+                      ),
+                      child: Text(
+                        _startTime == null
+                            ? 'Selecionar horário'
+                            : _formatTime(_startTime!),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                InkWell(
+                  onTap: () => _selectTime(end: true),
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      labelText: 'Horário de término (opcional)',
+                      prefixIcon: const Icon(Icons.access_time),
+                      border: const OutlineInputBorder(),
+                      suffixIcon: _endTime == null
+                          ? null
+                          : IconButton(
+                              tooltip: 'Limpar horário de término',
+                              onPressed: () => setState(() => _endTime = null),
+                              icon: const Icon(Icons.clear),
+                            ),
+                    ),
+                    child: Text(
+                      _endTime == null
+                          ? 'Selecionar horário'
+                          : _formatTime(_endTime!),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -1068,7 +1373,7 @@ class _NewPilatesClassDialogState extends State<_NewPilatesClassDialog> {
                 TextFormField(
                   controller: _capacityController,
                   decoration: const InputDecoration(
-                    labelText: 'Vagas disponíveis',
+                    labelText: 'Capacidade total',
                     border: OutlineInputBorder(),
                   ),
                   keyboardType: TextInputType.number,
@@ -1086,220 +1391,17 @@ class _NewPilatesClassDialogState extends State<_NewPilatesClassDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: isSaving ? null : () => Navigator.of(context).pop(),
           child: const Text('Cancelar'),
         ),
         ElevatedButton(
-          onPressed: _createClass,
-          child: const Text('Criar turma'),
+          onPressed: isSaving ? null : _createClass,
+          child: isSaving
+              ? savingIndicator
+              : Text(
+                  widget.existing == null ? 'Criar turma' : 'Salvar alterações',
+                ),
         ),
-      ],
-    );
-  }
-}
-
-enum AttendanceStatus { present, late, absent, justified }
-
-extension on AttendanceStatus {
-  String get label {
-    switch (this) {
-      case AttendanceStatus.present:
-        return 'Presente';
-      case AttendanceStatus.late:
-        return 'Atraso';
-      case AttendanceStatus.absent:
-        return 'Falta';
-      case AttendanceStatus.justified:
-        return 'Justificada';
-    }
-  }
-
-  Color get color {
-    switch (this) {
-      case AttendanceStatus.present:
-        return const Color(0xFF4A9C6A);
-      case AttendanceStatus.late:
-        return const Color(0xFF9C6A4A);
-      case AttendanceStatus.absent:
-        return Colors.red;
-      case AttendanceStatus.justified:
-        return Colors.blue;
-    }
-  }
-
-  IconData get icon {
-    switch (this) {
-      case AttendanceStatus.present:
-        return Icons.check_circle;
-      case AttendanceStatus.late:
-        return Icons.access_time;
-      case AttendanceStatus.absent:
-        return Icons.cancel;
-      case AttendanceStatus.justified:
-        return Icons.verified;
-    }
-  }
-}
-
-class _AttendanceSubmission {
-  final String className;
-  final String participantName;
-  final AttendanceStatus status;
-
-  const _AttendanceSubmission({
-    required this.className,
-    required this.participantName,
-    required this.status,
-  });
-}
-
-class _AttendanceRecord {
-  final String className;
-  final DateTime date;
-  int present;
-  int total;
-  final List<Map<String, dynamic>> records;
-
-  _AttendanceRecord({
-    required this.className,
-    required this.date,
-    required this.present,
-    required this.total,
-    required this.records,
-  });
-
-  String get formattedDate {
-    const months = [
-      'jan',
-      'fev',
-      'mar',
-      'abr',
-      'mai',
-      'jun',
-      'jul',
-      'ago',
-      'set',
-      'out',
-      'nov',
-      'dez',
-    ];
-    return '${date.day} de ${months[date.month - 1]}';
-  }
-
-  double get percentage => total > 0 ? present / total : 0.0;
-}
-
-class _RegisterAttendanceDialog extends StatefulWidget {
-  final List<String> classNames;
-
-  const _RegisterAttendanceDialog({required this.classNames});
-
-  @override
-  State<_RegisterAttendanceDialog> createState() =>
-      _RegisterAttendanceDialogState();
-}
-
-class _RegisterAttendanceDialogState extends State<_RegisterAttendanceDialog> {
-  final _formKey = GlobalKey<FormState>();
-  final _participantController = TextEditingController();
-  int _selectedClassIndex = 0;
-  AttendanceStatus _selectedStatus = AttendanceStatus.present;
-
-  @override
-  void dispose() {
-    _participantController.dispose();
-    super.dispose();
-  }
-
-  void _saveAttendance() {
-    if (_formKey.currentState?.validate() != true) return;
-
-    Navigator.of(context).pop(
-      _AttendanceSubmission(
-        className: widget.classNames[_selectedClassIndex],
-        participantName: _participantController.text.trim(),
-        status: _selectedStatus,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Registrar frequência'),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<int>(
-                isExpanded: true,
-                initialValue: _selectedClassIndex,
-                decoration: const InputDecoration(
-                  labelText: 'Turma',
-                  border: OutlineInputBorder(),
-                ),
-                items: List.generate(
-                  widget.classNames.length,
-                  (index) => DropdownMenuItem(
-                    value: index,
-                    child: Text(
-                      widget.classNames[index],
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-                onChanged: (value) {
-                  if (value != null) {
-                    setState(() => _selectedClassIndex = value);
-                  }
-                },
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _participantController,
-                decoration: const InputDecoration(
-                  labelText: 'Participante',
-                  border: OutlineInputBorder(),
-                ),
-                textCapitalization: TextCapitalization.words,
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Informe o nome do participante'
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<AttendanceStatus>(
-                initialValue: _selectedStatus,
-                decoration: const InputDecoration(
-                  labelText: 'Status',
-                  border: OutlineInputBorder(),
-                ),
-                items: AttendanceStatus.values
-                    .map(
-                      (status) => DropdownMenuItem(
-                        value: status,
-                        child: Text(status.label),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (value) {
-                  if (value != null) {
-                    setState(() => _selectedStatus = value);
-                  }
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancelar'),
-        ),
-        ElevatedButton(onPressed: _saveAttendance, child: const Text('Salvar')),
       ],
     );
   }
@@ -1446,7 +1548,7 @@ class _SideMenuItem extends StatelessWidget {
 }
 
 class _ClassCard extends StatelessWidget {
-  final _PilatesClass pilatesClass;
+  final PilatesClass pilatesClass;
   final VoidCallback onTap;
 
   const _ClassCard({required this.pilatesClass, required this.onTap});
@@ -1518,13 +1620,14 @@ class _ClassCard extends StatelessWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: pilatesClass.statusColor.withValues(alpha: 0.1),
+                    color: (pilatesClass.archived ? Colors.grey : Colors.green)
+                        .withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    pilatesClass.statusLabel,
+                    pilatesClass.archived ? 'Arquivada' : 'Ativa',
                     style: theme.textTheme.labelSmall?.copyWith(
-                      color: pilatesClass.statusColor,
+                      color: pilatesClass.archived ? Colors.grey : Colors.green,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -1545,7 +1648,8 @@ class _ClassCard extends StatelessWidget {
                 Expanded(
                   child: _ClassInfoItem(
                     icon: Icons.people,
-                    label: pilatesClass.capacity,
+                    label:
+                        '${(pilatesClass.capacity - pilatesClass.participantCount).clamp(0, pilatesClass.capacity)} vagas • ${pilatesClass.archived || pilatesClass.participantCount >= pilatesClass.capacity ? 'Indisponível' : 'Disponível'}',
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                   ),
                 ),
@@ -1587,219 +1691,6 @@ class _ClassInfoItem extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _AttendanceCard extends StatelessWidget {
-  final _AttendanceRecord record;
-  final VoidCallback onTap;
-
-  const _AttendanceCard({required this.record, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final primaryColor = theme.colorScheme.primary;
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: primaryColor.withValues(alpha: 0.05),
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(16),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: primaryColor.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(Icons.groups, color: primaryColor, size: 20),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          record.className,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          record.formattedDate,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurface.withValues(
-                              alpha: 0.6,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        '${record.present}/${record.total}',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: primaryColor,
-                        ),
-                      ),
-                      Text(
-                        '${(record.percentage * 100).toInt()}% presença',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.6,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-
-            // Progress bar
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: record.percentage,
-                  backgroundColor: primaryColor.withValues(alpha: 0.1),
-                  valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
-                  minHeight: 6,
-                ),
-              ),
-            ),
-
-            // Lista de participantes
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: record.records.map((r) {
-                  final status = r['status'] as AttendanceStatus;
-                  final statusColors = {
-                    AttendanceStatus.present: const Color(0xFF4A9C6A),
-                    AttendanceStatus.late: const Color(0xFF9C6A4A),
-                    AttendanceStatus.absent: Colors.red,
-                    AttendanceStatus.justified: Colors.blue,
-                  };
-                  final statusLabels = {
-                    AttendanceStatus.present: 'Presente',
-                    AttendanceStatus.late: 'Atraso',
-                    AttendanceStatus.absent: 'Falta',
-                    AttendanceStatus.justified: 'Justificada',
-                  };
-                  final statusIcons = {
-                    AttendanceStatus.present: Icons.check_circle,
-                    AttendanceStatus.late: Icons.access_time,
-                    AttendanceStatus.absent: Icons.cancel,
-                    AttendanceStatus.justified: Icons.verified,
-                  };
-
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 16,
-                          backgroundColor: theme.colorScheme.primary.withValues(
-                            alpha: 0.1,
-                          ),
-                          child: Text(
-                            (r['name'] as String).isNotEmpty
-                                ? (r['name'] as String)[0].toUpperCase()
-                                : '?',
-                            style: TextStyle(
-                              color: theme.colorScheme.primary,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            r['name'] as String,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: statusColors[status]!.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                statusIcons[status],
-                                size: 12,
-                                color: statusColors[status],
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                statusLabels[status]!,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: statusColors[status],
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          r['time'] as String,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurface.withValues(
-                              alpha: 0.5,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

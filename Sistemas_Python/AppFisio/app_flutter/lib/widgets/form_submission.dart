@@ -19,16 +19,17 @@ mixin FormSubmission<T extends StatefulWidget> on State<T> {
   bool isSaving = false;
   String? saveError;
 
-  Future<void> submit(Future<void> Function() save) async {
+  /// Fecha a tela devolvendo o que [save] retornar.
+  Future<void> submit(Future<Object?> Function() save) async {
     if (isSaving) return;
     setState(() {
       isSaving = true;
       saveError = null;
     });
     try {
-      await save();
+      final result = await save();
       if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
-        Navigator.of(context).pop();
+        Navigator.of(context).pop(result);
       }
     } on SessionExpiredException {
       if (mounted) returnToLogin(context);

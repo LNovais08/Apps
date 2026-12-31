@@ -19,30 +19,6 @@ class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
   final _agendaKey = GlobalKey<AgendaScreenState>();
 
-  final List<Patient> _recentPatients = [
-    Patient(
-      id: '1',
-      name: 'Ana Silva',
-      specialty: 'Fisioterapia Ortopédica',
-      lastSession: DateTime.now().subtract(const Duration(days: 2)),
-      avatarColor: const Color(0xFF6A4A9C),
-    ),
-    Patient(
-      id: '2',
-      name: 'Carlos Santos',
-      specialty: 'Fisioterapia Neurológica',
-      lastSession: DateTime.now().subtract(const Duration(days: 5)),
-      avatarColor: const Color(0xFF4A9C6A),
-    ),
-    Patient(
-      id: '3',
-      name: 'Maria Oliveira',
-      specialty: 'Fisioterapia Respiratória',
-      lastSession: DateTime.now().subtract(const Duration(days: 1)),
-      avatarColor: const Color(0xFF9C6A4A),
-    ),
-  ];
-
   late final List<Widget> _screens = [
     AgendaScreen(key: _agendaKey),
     PatientsScreen(onSessionCreated: _addSessionToAgenda),
@@ -105,7 +81,6 @@ class _HomeScreenState extends State<HomeScreen> {
       backgroundColor: theme.scaffoldBackgroundColor,
       body: _currentIndex == 0
           ? _HomeTab(
-              recentPatients: _recentPatients,
               onViewPatients: () => setState(() => _currentIndex = 2),
               onLogout: _logout,
             )
@@ -128,49 +103,148 @@ class _HomeScreenState extends State<HomeScreen> {
         elevation: 8,
         backgroundColor: Colors.white,
         selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500),
-        items: const [
+        items: [
           BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home),
+            icon: const Icon(Icons.home_outlined),
+            activeIcon: _selectedNavigationIcon(
+              Icons.home_outlined,
+              primaryColor,
+            ),
             label: 'Início',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.calendar_month_outlined),
-            activeIcon: Icon(Icons.calendar_month),
+            icon: const Icon(Icons.calendar_month_outlined),
+            activeIcon: _selectedNavigationIcon(
+              Icons.calendar_month_outlined,
+              primaryColor,
+            ),
             label: 'Agenda',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.people_outline),
-            activeIcon: Icon(Icons.people),
+            icon: const Icon(Icons.people_outline),
+            activeIcon: _selectedNavigationIcon(
+              Icons.people_outline,
+              primaryColor,
+            ),
             label: 'Pacientes',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.fitness_center_outlined),
-            activeIcon: Icon(Icons.fitness_center),
+            icon: const Icon(Icons.fitness_center_outlined),
+            activeIcon: _selectedNavigationIcon(
+              Icons.fitness_center_outlined,
+              primaryColor,
+            ),
             label: 'Pilates',
           ),
         ],
       ),
     );
   }
+
+  Widget _selectedNavigationIcon(IconData icon, Color primaryColor) =>
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 3),
+        decoration: BoxDecoration(
+          color: primaryColor.withValues(alpha: 0.13),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Icon(icon, size: 20),
+      );
 }
 
-class _HomeTab extends StatelessWidget {
-  final List<Patient> recentPatients;
+class _HomeTab extends StatefulWidget {
   final VoidCallback onViewPatients;
-
   final VoidCallback onLogout;
 
-  const _HomeTab({
-    required this.recentPatients,
-    required this.onViewPatients,
-    required this.onLogout,
-  });
+  const _HomeTab({required this.onViewPatients, required this.onLogout});
+
+  @override
+  State<_HomeTab> createState() => _HomeTabState();
+}
+
+class _HomeTabState extends State<_HomeTab> {
+  List<Patient> _activePatients = [];
+  List<Patient> _archivedPatients = [];
+  List<Session> _sessions = [];
+  bool _loading = true;
+  String? _error;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final generation = ++_generation;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final api = ApiClient.instance;
+      final results = await Future.wait<Object>([
+        api.listPatients(),
+        api.listPatients(archived: true),
+        api.listSessions(),
+      ]);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _activePatients = results[0] as List<Patient>;
+        _archivedPatients = results[1] as List<Patient>;
+        _sessions = results[2] as List<Session>;
+        _loading = false;
+      });
+    } on SessionExpiredException {
+      if (mounted && generation == _generation) returnToLogin(context);
+    } on ApiException catch (error) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _loading = false;
+        _error = error.message;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final primaryColor = theme.colorScheme.primary;
+    final now = DateTime.now();
+    final today = _sessions
+        .where(
+          (s) =>
+              s.status == SessionStatus.scheduled &&
+              s.startTime.year == now.year &&
+              s.startTime.month == now.month &&
+              s.startTime.day == now.day,
+        )
+        .length;
+    final upcoming =
+        _sessions
+            .where(
+              (s) =>
+                  s.status == SessionStatus.scheduled &&
+                  s.startTime.isAfter(now),
+            )
+            .toList()
+          ..sort((a, b) => a.startTime.compareTo(b.startTime));
+    final completed = _sessions
+        .where((s) => s.status == SessionStatus.completed)
+        .length;
+    final monthlyClosed = _sessions.where(
+      (s) =>
+          s.startTime.year == now.year &&
+          s.startTime.month == now.month &&
+          (s.status == SessionStatus.completed ||
+              s.status == SessionStatus.cancelled ||
+              s.status == SessionStatus.noShow),
+    );
+    final closedCount = monthlyClosed.length;
+    final monthlyCompleted = monthlyClosed
+        .where((s) => s.status == SessionStatus.completed)
+        .length;
 
     return SafeArea(
       child: CustomScrollView(
@@ -184,38 +258,42 @@ class _HomeTab extends StatelessWidget {
             surfaceTintColor: Colors.white,
             elevation: 0,
             automaticallyImplyLeading: false,
+            titleSpacing: 16,
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Bom dia, Dr. João',
+                  'Início',
                   style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                     color: theme.colorScheme.onSurface,
                   ),
                 ),
                 Text(
-                  '3 sessões agendadas hoje',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                  ),
+                  _loading || _error != null
+                      ? 'Resumo do consultório'
+                      : '$today sessões agendadas hoje',
+                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
                 ),
               ],
             ),
             actions: [
-              IconButton(
+              _HomeHeaderButton(
+                tooltip: 'Notificações',
                 icon: Icon(Icons.notifications_outlined, color: primaryColor),
                 onPressed: () {},
               ),
-              IconButton(
+              _HomeHeaderButton(
+                tooltip: 'Configurações',
                 icon: Icon(Icons.settings_outlined, color: primaryColor),
                 onPressed: () {},
               ),
-              IconButton(
+              _HomeHeaderButton(
                 tooltip: 'Sair',
                 icon: Icon(Icons.logout, color: primaryColor),
-                onPressed: onLogout,
+                onPressed: widget.onLogout,
               ),
+              const SizedBox(width: 12),
             ],
           ),
 
@@ -226,56 +304,89 @@ class _HomeTab extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Card de próxima sessão
-                  _NextSessionCard(),
-                  const SizedBox(height: 24),
-
-                  // Próximos pacientes
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Próximos Pacientes',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                  if (_loading)
+                    const Center(child: CircularProgressIndicator())
+                  else if (_error != null)
+                    Center(
+                      child: Column(
+                        children: [
+                          Text(_error!, textAlign: TextAlign.center),
+                          TextButton.icon(
+                            onPressed: _load,
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Tentar novamente'),
+                          ),
+                        ],
                       ),
-                      TextButton(
-                        onPressed: onViewPatients,
-                        child: Text(
-                          'Ver todos',
-                          style: TextStyle(
-                            color: primaryColor,
-                            fontWeight: FontWeight.w500,
+                    )
+                  else ...[
+                    _NextSessionCard(sessions: upcoming.take(3).toList()),
+                    const SizedBox(height: 20),
+
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Últimos pacientes cadastrados',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Lista de pacientes recentes
-                  ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: recentPatients.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final patient = recentPatients[index];
-                      return _PatientCardPlaceholder(patient: patient);
-                    },
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Estatísticas rápidas
-                  Text(
-                    'Resumo da Semana',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
+                        TextButton(
+                          onPressed: widget.onViewPatients,
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            minimumSize: const Size(0, 40),
+                          ),
+                          child: Text(
+                            'Ver todos',
+                            style: TextStyle(
+                              color: primaryColor,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  _StatsRow(),
+                    const SizedBox(height: 4),
+
+                    if (_activePatients.isEmpty)
+                      const Text('Nenhum paciente ativo cadastrado.')
+                    else
+                      ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: _activePatients.length.clamp(0, 3),
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        itemBuilder: (context, index) {
+                          final patient = _activePatients[index];
+                          return _PatientCard(patient: patient);
+                        },
+                      ),
+                    const SizedBox(height: 20),
+
+                    // Estatísticas rápidas
+                    Text(
+                      'Resumo',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    _StatsRow(
+                      active: _activePatients.length,
+                      archived: _archivedPatients.length,
+                      today: today,
+                      completed: completed,
+                    ),
+                    const SizedBox(height: 20),
+                    _CompletionCard(
+                      closed: closedCount,
+                      completed: monthlyCompleted,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -286,71 +397,110 @@ class _HomeTab extends StatelessWidget {
   }
 }
 
+class _HomeHeaderButton extends StatelessWidget {
+  const _HomeHeaderButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final Widget icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(left: 4),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF7F2F9),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: IconButton(
+      tooltip: tooltip,
+      icon: icon,
+      iconSize: 20,
+      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+      padding: const EdgeInsets.all(8),
+      onPressed: onPressed,
+    ),
+  );
+}
+
 class _NextSessionCard extends StatelessWidget {
+  final List<Session> sessions;
+
+  const _NextSessionCard({required this.sessions});
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final primaryColor = theme.colorScheme.primary;
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: primaryColor,
+        color: const Color(0xFFEEE5F5),
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE0D2E9)),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 60,
-            height: 60,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.2),
-              shape: BoxShape.circle,
+              color: const Color(0xFFE4D7EF),
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(Icons.person, color: Colors.white, size: 30),
+            child: Icon(
+              Icons.calendar_today_outlined,
+              color: primaryColor,
+              size: 19,
+            ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Próxima sessão',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.8),
-                    fontWeight: FontWeight.w500,
+                  'Próximos atendimentos',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  'Ana Silva • 14:30',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Fisioterapia Ortopédica • Sala 2',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.9),
-                  ),
-                ),
+                if (sessions.isEmpty)
+                  const Text(
+                    'Nenhum atendimento agendado.',
+                    style: TextStyle(fontSize: 11),
+                  )
+                else
+                  for (final session in sessions)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${session.startTime.day.toString().padLeft(2, '0')}/'
+                            '${session.startTime.month.toString().padLeft(2, '0')}/'
+                            '${session.startTime.year} • ${session.timeRange}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          Text(
+                            session.patient.name,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            '${session.patient.specialty}${session.room.isEmpty ? '' : ' • ${session.room}'}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
               ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              'INICIAR',
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
             ),
           ),
         ],
@@ -360,118 +510,208 @@ class _NextSessionCard extends StatelessWidget {
 }
 
 class _StatsRow extends StatelessWidget {
+  final int active;
+  final int archived;
+  final int today;
+  final int completed;
+
+  const _StatsRow({
+    required this.active,
+    required this.archived,
+    required this.today,
+    required this.completed,
+  });
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
     final stats = [
       {
-        'label': 'Sessões',
-        'value': '12',
+        'label': 'Agendadas hoje',
+        'value': '$today',
         'icon': Icons.calendar_today,
         'color': const Color(0xFF6A4A9C),
       },
       {
-        'label': 'Pacientes',
-        'value': '8',
+        'label': 'Ativos',
+        'value': '$active',
         'icon': Icons.people,
         'color': const Color(0xFF4A9C6A),
       },
       {
-        'label': 'Concluídas',
-        'value': '10',
+        'label': 'Arquivados',
+        'value': '$archived',
+        'icon': Icons.archive,
+        'color': const Color(0xFF4A6A9C),
+      },
+      {
+        'label': 'Concluídas (total)',
+        'value': '$completed',
         'icon': Icons.check_circle,
         'color': const Color(0xFF9C6A4A),
       },
     ];
 
-    return Row(
-      children: stats.map((stat) {
-        return Expanded(
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+    return LayoutBuilder(
+      builder: (context, constraints) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: stats.map((stat) {
+          return SizedBox(
+            width: (constraints.maxWidth - 8) / 2,
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBFF),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFE0D2E9)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: (stat['color'] as Color).withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      stat['icon'] as IconData,
+                      color: stat['color'] as Color,
+                      size: 17,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          stat['value'] as String,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            height: 1.1,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                        Text(
+                          stat['label'] as String,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 10,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-            child: Column(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: (stat['color'] as Color).withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    stat['icon'] as IconData,
-                    color: stat['color'] as Color,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  stat['value'] as String,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  stat['label'] as String,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      }).toList(),
+          );
+        }).toList(),
+      ),
     );
   }
 }
 
-class _PatientCardPlaceholder extends StatelessWidget {
+class _CompletionCard extends StatelessWidget {
+  const _CompletionCard({required this.closed, required this.completed});
+
+  final int closed;
+  final int completed;
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBFF),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE0D2E9)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Taxa de conclusão no mês',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEEE4F5),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  closed == 0
+                      ? 'Sem dados'
+                      : '${(completed * 100 / closed).toStringAsFixed(1)}%',
+                  style: TextStyle(
+                    color: primary,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (closed > 0) ...[
+            const SizedBox(height: 6),
+            Text(
+              '$completed de $closed sessões encerradas',
+              style: const TextStyle(fontSize: 11),
+            ),
+          ],
+          const SizedBox(height: 6),
+          const Text(
+            'Concluídas ÷ (concluídas + canceladas + faltas), '
+            'pela data programada no mês atual.',
+            style: TextStyle(fontSize: 11, color: Color(0xFF514858)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PatientCard extends StatelessWidget {
   final Patient patient;
 
-  const _PatientCardPlaceholder({required this.patient});
+  const _PatientCard({required this.patient});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        color: const Color(0xFFFFFBFF),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE0D2E9)),
       ),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 24,
-            backgroundColor: patient.avatarColor,
+          Container(
+            width: 36,
+            height: 36,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: patient.avatarColor.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: Text(
               patient.name.isNotEmpty ? patient.name[0].toUpperCase() : '?',
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: patient.avatarColor,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -483,23 +723,21 @@ class _PatientCardPlaceholder extends StatelessWidget {
               children: [
                 Text(
                   patient.name,
-                  style: theme.textTheme.titleMedium?.copyWith(
+                  style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 Text(
-                  '${patient.specialty} • Última sessão',
+                  patient.specialty,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.75),
+                    fontSize: 11,
                   ),
                 ),
               ],
             ),
           ),
-          Icon(
-            Icons.chevron_right,
-            color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
-          ),
+          Icon(Icons.chevron_right, color: theme.colorScheme.primary),
         ],
       ),
     );

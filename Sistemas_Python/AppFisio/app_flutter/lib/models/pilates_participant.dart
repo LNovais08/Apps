@@ -33,6 +33,47 @@ class PilatesParticipant {
     this.notes,
   });
 
+  factory PilatesParticipant.fromJson(Map<String, dynamic> json) {
+    if (json case {
+      'id': final String id,
+      'name': final String name,
+      'email': final String email,
+      'phone': final String phone,
+      'class_name': final String className,
+      'plan': final String plan,
+      'status': final String status,
+      'avatar_color': final int color,
+      'join_date': final String joinDate,
+    }) {
+      final parsedStatus = ParticipantStatus.values.asNameMap()[status];
+      if (parsedStatus == null) {
+        throw const FormatException('Situação inválida.');
+      }
+      return PilatesParticipant(
+        id: id,
+        name: name,
+        email: email,
+        phone: phone,
+        className: className,
+        plan: plan,
+        status: parsedStatus,
+        avatarColor: Color(color),
+        joinDate: DateTime.parse(joinDate),
+      );
+    }
+    throw const FormatException('Dados de participante inválidos.');
+  }
+
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'email': email,
+    'phone': phone,
+    'class_name': className,
+    'plan': plan,
+    'status': status.name,
+    'avatar_color': avatarColor.toARGB32(),
+  };
+
   String get statusLabel {
     switch (status) {
       case ParticipantStatus.active:

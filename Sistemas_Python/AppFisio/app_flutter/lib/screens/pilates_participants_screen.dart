@@ -4,6 +4,8 @@ import 'package:app_flutter/widgets/custom_text_field.dart';
 import 'package:app_flutter/models/pilates_participant.dart';
 import 'package:app_flutter/screens/pilates_participant_detail_screen.dart';
 import 'package:app_flutter/utils/validators.dart';
+import 'package:app_flutter/services/api_client.dart';
+import 'package:app_flutter/widgets/form_submission.dart';
 
 class PilatesParticipantsScreen extends StatefulWidget {
   const PilatesParticipantsScreen({super.key});
@@ -16,21 +18,51 @@ class PilatesParticipantsScreen extends StatefulWidget {
 class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
   final _searchController = TextEditingController();
   String _selectedClassFilter = 'Todas';
-  final List<String> _classFilters = [
-    'Todas',
-    'Pilates Solo Iniciante',
-    'Pilates Aparelhos Intermediário',
-    'Pilates Gestante',
-    'Pilates Reabilitação Lombar',
-    'Pilates Avançado',
-  ];
-
   List<PilatesParticipant> _allParticipants = [];
+  bool _isLoading = true;
+  String? _error;
+  int _loadGeneration = 0;
+  List<String> get _classFilters => [
+    'Todas',
+    ...(_allParticipants
+        .map((p) => p.className)
+        .where((s) => s.isNotEmpty && s != 'Todas')
+        .toSet()
+        .toList()
+      ..sort()),
+  ];
 
   @override
   void initState() {
     super.initState();
-    _allParticipants = List.from(PilatesParticipant.getMockParticipants());
+    _loadParticipants();
+  }
+
+  Future<void> _loadParticipants() async {
+    final generation = ++_loadGeneration;
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final participants = await ApiClient.instance.listPilatesParticipants();
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _allParticipants = participants;
+        if (!_classFilters.contains(_selectedClassFilter)) {
+          _selectedClassFilter = 'Todas';
+        }
+        _isLoading = false;
+      });
+    } on SessionExpiredException {
+      if (mounted && generation == _loadGeneration) returnToLogin(context);
+    } on ApiException catch (error) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _error = error.message;
+        _isLoading = false;
+      });
+    }
   }
 
   @override
@@ -91,10 +123,11 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
             _buildHeader(theme, primaryColor, isTablet),
 
             // Stats Row
-            _buildStatsRow(theme),
+            if (!_isLoading && _error == null) _buildStatsRow(theme),
 
             // Search and Filter
-            _buildSearchAndFilter(theme, primaryColor, isTablet),
+            if (!_isLoading && _error == null)
+              _buildSearchAndFilter(theme, primaryColor, isTablet),
 
             // Participant List
             Expanded(child: _buildParticipantList(theme, primaryColor)),
@@ -102,7 +135,9 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
         ),
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: _showAddParticipantDialog,
+        onPressed: _isLoading || _error != null
+            ? null
+            : _showAddParticipantDialog,
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
         child: const Icon(Icons.person_add),
@@ -121,6 +156,7 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
       color: Colors.white,
       child: Row(
         children: [
+          if (ModalRoute.of(context)?.canPop == true) const BackButton(),
           Container(
             width: 48,
             height: 48,
@@ -199,25 +235,27 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
               ),
               child: Column(
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        stat['icon'] as IconData,
-                        color: stat['color'] as Color,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        stat['label'] as String,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.7,
-                          ),
-                          fontWeight: FontWeight.w500,
+                  FittedBox(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          stat['icon'] as IconData,
+                          color: stat['color'] as Color,
+                          size: 18,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Text(
+                          stat['label'] as String,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.7,
+                            ),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -335,6 +373,21 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
   }
 
   Widget _buildParticipantList(ThemeData theme, Color primaryColor) {
+    if (_isLoading) return const Center(child: CircularProgressIndicator());
+    if (_error != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(_error!, textAlign: TextAlign.center),
+            TextButton(
+              onPressed: _loadParticipants,
+              child: const Text('Tentar novamente'),
+            ),
+          ],
+        ),
+      );
+    }
     final participants = _filteredParticipants;
 
     if (participants.isEmpty) {
@@ -380,28 +433,30 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
     );
   }
 
-  void _navigateToDetail(PilatesParticipant participant) {
-    Navigator.of(context).push(
+  Future<void> _navigateToDetail(PilatesParticipant participant) async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) =>
             PilatesParticipantDetailScreen(participant: participant),
       ),
     );
+    if (mounted) await _loadParticipants();
   }
 
-  void _showAddParticipantDialog() {
-    showModalBottomSheet(
+  Future<void> _showAddParticipantDialog() async {
+    final created = await showModalBottomSheet<PilatesParticipant>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _AddParticipantBottomSheet(
-        onAdd: (participant) {
-          setState(() {
-            _allParticipants.add(participant);
-          });
-        },
-      ),
+      builder: (context) => const _AddParticipantBottomSheet(),
     );
+    if (!mounted) return;
+    if (created != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Participante cadastrado.')));
+    }
+    await _loadParticipants();
   }
 }
 
@@ -496,7 +551,9 @@ class _ParticipantCard extends StatelessWidget {
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
-                          participant.className,
+                          participant.className.isEmpty
+                              ? 'Turma não informada'
+                              : participant.className,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurface.withValues(
                               alpha: 0.6,
@@ -570,34 +627,24 @@ class _ParticipantCard extends StatelessWidget {
 }
 
 class _AddParticipantBottomSheet extends StatefulWidget {
-  final Function(PilatesParticipant) onAdd;
-
-  const _AddParticipantBottomSheet({required this.onAdd});
+  const _AddParticipantBottomSheet();
 
   @override
   State<_AddParticipantBottomSheet> createState() =>
       _AddParticipantBottomSheetState();
 }
 
-class _AddParticipantBottomSheetState
-    extends State<_AddParticipantBottomSheet> {
+class _AddParticipantBottomSheetState extends State<_AddParticipantBottomSheet>
+    with FormSubmission {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
-  String _selectedClass = 'Pilates Solo Iniciante';
+  final _classController = TextEditingController();
+  final _requestId = newRequestId();
   String _selectedPlan = 'Mensal 2x/semana';
   ParticipantStatus _selectedStatus = ParticipantStatus.active;
   Color _avatarColor = const Color(0xFF6A4A9C);
-  bool _isLoading = false;
-
-  final List<String> _classes = [
-    'Pilates Solo Iniciante',
-    'Pilates Aparelhos Intermediário',
-    'Pilates Gestante',
-    'Pilates Reabilitação Lombar',
-    'Pilates Avançado',
-  ];
 
   final List<String> _plans = [
     'Avulso',
@@ -624,6 +671,7 @@ class _AddParticipantBottomSheetState
     _nameController.dispose();
     _emailController.dispose();
     _phoneController.dispose();
+    _classController.dispose();
     super.dispose();
   }
 
@@ -643,237 +691,222 @@ class _AddParticipantBottomSheetState
         top: 24,
         bottom: MediaQuery.of(context).viewInsets.bottom + 24,
       ),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Handle bar
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
+      child: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Handle bar
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: theme.dividerColor,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              Text(
+                'Novo Participante',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+
+              // Nome
+              CustomTextField(
+                controller: _nameController,
+                label: 'Nome Completo',
+                hintText: 'Ex: Ana Paula Ferreira',
+                prefixIcon: const Icon(Icons.person_outline),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Informe o nome';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+
+              // E-mail
+              CustomTextField(
+                controller: _emailController,
+                label: 'E-mail',
+                hintText: 'Ex: ana@email.com',
+                keyboardType: TextInputType.emailAddress,
+                prefixIcon: const Icon(Icons.email_outlined),
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Informe o e-mail';
+                  }
+                  if (!isValidEmail(value)) {
+                    return 'E-mail inválido';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+
+              // Telefone
+              CustomTextField(
+                controller: _phoneController,
+                label: 'Telefone',
+                hintText: '(11) 98888-1111',
+                keyboardType: TextInputType.phone,
+                prefixIcon: const Icon(Icons.phone_outlined),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Informe o telefone';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+
+              // Turma
+              CustomTextField(
+                controller: _classController,
+                label: 'Turma (opcional, informativo)',
+                hintText: 'Nome da turma',
+              ),
+              const SizedBox(height: 16),
+
+              // Plano
+              Text(
+                'Plano',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
-                  color: theme.dividerColor,
-                  borderRadius: BorderRadius.circular(2),
+                  color: theme.scaffoldBackgroundColor,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: theme.dividerColor),
                 ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            Text(
-              'Novo Participante',
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-
-            // Nome
-            CustomTextField(
-              controller: _nameController,
-              label: 'Nome Completo',
-              hintText: 'Ex: Ana Paula Ferreira',
-              prefixIcon: const Icon(Icons.person_outline),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Informe o nome';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // E-mail
-            CustomTextField(
-              controller: _emailController,
-              label: 'E-mail',
-              hintText: 'Ex: ana@email.com',
-              keyboardType: TextInputType.emailAddress,
-              prefixIcon: const Icon(Icons.email_outlined),
-              validator: (value) {
-                if (value == null || value.isEmpty) {
-                  return 'Informe o e-mail';
-                }
-                if (!isValidEmail(value)) {
-                  return 'E-mail inválido';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // Telefone
-            CustomTextField(
-              controller: _phoneController,
-              label: 'Telefone',
-              hintText: '(11) 98888-1111',
-              keyboardType: TextInputType.phone,
-              prefixIcon: const Icon(Icons.phone_outlined),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Informe o telefone';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // Turma
-            Text(
-              'Turma',
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.w500,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              decoration: BoxDecoration(
-                color: theme.scaffoldBackgroundColor,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: theme.dividerColor),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _selectedClass,
-                  isExpanded: true,
-                  icon: Icon(Icons.keyboard_arrow_down, color: primaryColor),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurface,
-                  ),
-                  items: _classes.map((cls) {
-                    return DropdownMenuItem(value: cls, child: Text(cls));
-                  }).toList(),
-                  onChanged: (value) => setState(() => _selectedClass = value!),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Plano
-            Text(
-              'Plano',
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.w500,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              decoration: BoxDecoration(
-                color: theme.scaffoldBackgroundColor,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: theme.dividerColor),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _selectedPlan,
-                  isExpanded: true,
-                  icon: Icon(Icons.keyboard_arrow_down, color: primaryColor),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurface,
-                  ),
-                  items: _plans.map((plan) {
-                    return DropdownMenuItem(value: plan, child: Text(plan));
-                  }).toList(),
-                  onChanged: (value) => setState(() => _selectedPlan = value!),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Status
-            Text(
-              'Situação',
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.w500,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: ParticipantStatus.values.map((status) {
-                final isSelected = _selectedStatus == status;
-                return ChoiceChip(
-                  label: Text(_getStatusLabel(status)),
-                  selected: isSelected,
-                  selectedColor: _getStatusColor(status).withValues(alpha: 0.2),
-                  labelStyle: TextStyle(
-                    color: isSelected
-                        ? _getStatusColor(status)
-                        : theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                  onSelected: (_) => setState(() => _selectedStatus = status),
-                  side: BorderSide(
-                    color: isSelected
-                        ? _getStatusColor(status)
-                        : theme.dividerColor,
-                  ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 16),
-
-            // Cor do avatar
-            Text(
-              'Cor do Avatar',
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.w500,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: _avatarColors.map((color) {
-                final isSelected = _avatarColor == color;
-                return GestureDetector(
-                  onTap: () => setState(() => _avatarColor = color),
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                      border: isSelected
-                          ? Border.all(
-                              color: theme.colorScheme.onSurface,
-                              width: 3,
-                            )
-                          : null,
-                      boxShadow: isSelected
-                          ? [
-                              BoxShadow(
-                                color: color.withValues(alpha: 0.4),
-                                blurRadius: 8,
-                                spreadRadius: 2,
-                              ),
-                            ]
-                          : null,
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _selectedPlan,
+                    isExpanded: true,
+                    icon: Icon(Icons.keyboard_arrow_down, color: primaryColor),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurface,
                     ),
+                    items: _plans.map((plan) {
+                      return DropdownMenuItem(value: plan, child: Text(plan));
+                    }).toList(),
+                    onChanged: (value) =>
+                        setState(() => _selectedPlan = value!),
                   ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 24),
+                ),
+              ),
+              const SizedBox(height: 16),
 
-            // Botão salvar
-            CustomButton(
-              text: 'Adicionar Participante',
-              onPressed: _isLoading ? null : _handleAdd,
-              isLoading: _isLoading,
-              width: double.infinity,
-            ),
-          ],
+              // Status
+              Text(
+                'Situação',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: ParticipantStatus.values.map((status) {
+                  final isSelected = _selectedStatus == status;
+                  return ChoiceChip(
+                    label: Text(_getStatusLabel(status)),
+                    selected: isSelected,
+                    selectedColor: _getStatusColor(status)
+                        .withValues(alpha: 0.2),
+                    labelStyle: TextStyle(
+                      color: isSelected
+                          ? _getStatusColor(status)
+                          : theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                    ),
+                    onSelected: (_) => setState(() => _selectedStatus = status),
+                    side: BorderSide(
+                      color: isSelected
+                          ? _getStatusColor(status)
+                          : theme.dividerColor,
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+
+              // Cor do avatar
+              Text(
+                'Cor do Avatar',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: _avatarColors.map((color) {
+                  final isSelected = _avatarColor == color;
+                  return GestureDetector(
+                    onTap: () => setState(() => _avatarColor = color),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                        border: isSelected
+                            ? Border.all(
+                                color: theme.colorScheme.onSurface,
+                                width: 3,
+                              )
+                            : null,
+                        boxShadow: isSelected
+                            ? [
+                                BoxShadow(
+                                  color: color.withValues(alpha: 0.4),
+                                  blurRadius: 8,
+                                  spreadRadius: 2,
+                                ),
+                              ]
+                            : null,
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 24),
+
+              // Botão salvar
+              buildSaveError(context),
+              CustomButton(
+                text: 'Adicionar Participante',
+                onPressed: isSaving ? null : _handleAdd,
+                isLoading: isSaving,
+                width: double.infinity,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -901,21 +934,14 @@ class _AddParticipantBottomSheetState
     }
   }
 
-  void _handleAdd() async {
+  void _handleAdd() {
     if (!_formKey.currentState!.validate()) return;
-
-    setState(() => _isLoading = true);
-
-    await Future.delayed(const Duration(milliseconds: 500));
-
-    if (!mounted) return;
-
     final newParticipant = PilatesParticipant(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      id: '',
       name: _nameController.text.trim(),
       email: _emailController.text.trim(),
       phone: _phoneController.text.trim(),
-      className: _selectedClass,
+      className: _classController.text.trim(),
       plan: _selectedPlan,
       status: _selectedStatus,
       avatarColor: _avatarColor,
@@ -923,9 +949,11 @@ class _AddParticipantBottomSheetState
       lastAttendance: null,
     );
 
-    widget.onAdd(newParticipant);
-    Navigator.of(context).pop();
-
-    setState(() => _isLoading = false);
+    submit(
+      () => ApiClient.instance.createPilatesParticipant(
+        newParticipant,
+        requestId: _requestId,
+      ),
+    );
   }
 }

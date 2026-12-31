@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:app_flutter/models/patient.dart';
 import 'package:app_flutter/models/session.dart';
+import 'package:app_flutter/services/api_client.dart';
+import 'package:app_flutter/widgets/form_submission.dart';
 
 class NewSessionScreen extends StatefulWidget {
   final Patient? preSelectedPatient;
@@ -20,8 +22,10 @@ class NewSessionScreen extends StatefulWidget {
   State<NewSessionScreen> createState() => _NewSessionScreenState();
 }
 
-class _NewSessionScreenState extends State<NewSessionScreen> {
+class _NewSessionScreenState extends State<NewSessionScreen>
+    with FormSubmission {
   final _formKey = GlobalKey<FormState>();
+  final _requestId = newRequestId();
   final _notesController = TextEditingController();
   final _roomController = TextEditingController();
 
@@ -31,53 +35,9 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
   SessionType _sessionType = SessionType.evaluation;
   SessionStatus _sessionStatus = SessionStatus.scheduled;
 
-  final List<Patient> _patients = [
-    Patient(
-      id: '1',
-      name: 'Ana Silva',
-      specialty: 'Fisioterapia Ortopédica',
-      lastSession: DateTime.now().subtract(const Duration(days: 2)),
-      avatarColor: const Color(0xFF6A4A9C),
-      phone: '(11) 99999-1111',
-      email: 'ana.silva@email.com',
-    ),
-    Patient(
-      id: '2',
-      name: 'Carlos Santos',
-      specialty: 'Fisioterapia Neurológica',
-      lastSession: DateTime.now().subtract(const Duration(days: 5)),
-      avatarColor: const Color(0xFF4A9C6A),
-      phone: '(11) 99999-2222',
-      email: 'carlos.santos@email.com',
-    ),
-    Patient(
-      id: '3',
-      name: 'Maria Oliveira',
-      specialty: 'Fisioterapia Respiratória',
-      lastSession: DateTime.now().subtract(const Duration(days: 1)),
-      avatarColor: const Color(0xFF9C6A4A),
-      phone: '(11) 99999-3333',
-      email: 'maria.oliveira@email.com',
-    ),
-    Patient(
-      id: '4',
-      name: 'João Pereira',
-      specialty: 'Fisioterapia Esportiva',
-      lastSession: DateTime.now().subtract(const Duration(days: 10)),
-      avatarColor: const Color(0xFF4A6A9C),
-      phone: '(11) 99999-4444',
-      email: 'joao.pereira@email.com',
-    ),
-    Patient(
-      id: '5',
-      name: 'Fernanda Costa',
-      specialty: 'Fisioterapia Pélvica',
-      lastSession: DateTime.now().subtract(const Duration(days: 3)),
-      avatarColor: const Color(0xFF9C4A8A),
-      phone: '(11) 99999-5555',
-      email: 'fernanda.costa@email.com',
-    ),
-  ];
+  List<Patient> _patients = [];
+  bool _loadingPatients = true;
+  String? _patientLoadError;
 
   @override
   void initState() {
@@ -107,6 +67,30 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
       _selectedTime = TimeOfDay.fromDateTime(now);
       _sessionStatus = SessionStatus.inProgress;
     }
+    _loadPatients();
+  }
+
+  Future<void> _loadPatients() async {
+    setState(() {
+      _loadingPatients = true;
+      _patientLoadError = null;
+    });
+    try {
+      final patients = await ApiClient.instance.listPatients();
+      if (!mounted) return;
+      setState(() {
+        _patients = patients;
+        _loadingPatients = false;
+      });
+    } on SessionExpiredException {
+      if (mounted) returnToLogin(context);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadingPatients = false;
+        _patientLoadError = error.message;
+      });
+    }
   }
 
   @override
@@ -127,11 +111,14 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
   }
 
   Future<void> _selectDate(BuildContext context) async {
+    // Sessões salvas podem estar fora do intervalo padrão do calendário.
+    final first = DateTime.now().subtract(const Duration(days: 365));
+    final last = DateTime.now().add(const Duration(days: 365));
     final picked = await showDatePicker(
       context: context,
       initialDate: _selectedDate,
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      firstDate: _selectedDate.isBefore(first) ? _selectedDate : first,
+      lastDate: _selectedDate.isAfter(last) ? _selectedDate : last,
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
@@ -166,12 +153,12 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
     }
   }
 
-  Future<void> _handleSave() async {
+  void _handleSave() {
     if (!_formKey.currentState!.validate()) return;
 
     final sessionToEdit = widget.sessionToEdit;
     final session = Session(
-      id: sessionToEdit?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
+      id: sessionToEdit?.id ?? '',
       patient: _selectedPatient!,
       startTime: _sessionDateTime,
       endTime: _sessionDateTime.add(
@@ -185,8 +172,11 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
       notes: _notesController.text.isEmpty ? null : _notesController.text,
     );
 
-    if (!mounted) return;
-    Navigator.of(context).pop(session);
+    submit(
+      () => sessionToEdit == null
+          ? ApiClient.instance.createSession(session, requestId: _requestId)
+          : ApiClient.instance.updateSession(session),
+    );
   }
 
   @override
@@ -227,8 +217,23 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                 ),
               ),
               const SizedBox(height: 8),
+              if (_loadingPatients) const LinearProgressIndicator(),
+              if (_patientLoadError != null)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_patientLoadError!),
+                    TextButton(
+                      onPressed: _loadPatients,
+                      child: const Text('Tentar novamente'),
+                    ),
+                  ],
+                ),
               InkWell(
-                onTap: widget.sessionToEdit == null
+                onTap:
+                    widget.sessionToEdit == null &&
+                        !_loadingPatients &&
+                        _patientLoadError == null
                     ? () => _showPatientSelector(context)
                     : null,
                 borderRadius: BorderRadius.circular(12),
@@ -524,6 +529,7 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                   prefixIcon: const Icon(Icons.note),
                 ),
               ),
+              buildSaveError(context),
               const SizedBox(height: 32),
 
               // Botão salvar
@@ -531,7 +537,9 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                 width: double.infinity,
                 height: 52,
                 child: ElevatedButton(
-                  onPressed: _selectedPatient == null ? null : _handleSave,
+                  onPressed: _selectedPatient == null || isSaving
+                      ? null
+                      : _handleSave,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: primaryColor,
                     foregroundColor: Colors.white,
@@ -543,14 +551,19 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                       alpha: 0.4,
                     ),
                   ),
-                  child: Text(
-                    widget.sessionToEdit != null
-                        ? 'Salvar Alterações'
-                        : widget.startImmediately
-                        ? 'Iniciar Sessão'
-                        : 'Salvar Sessão',
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
-                  ),
+                  child: isSaving
+                      ? savingIndicator
+                      : Text(
+                          widget.sessionToEdit != null
+                              ? 'Salvar Alterações'
+                              : widget.startImmediately
+                              ? 'Iniciar Sessão'
+                              : 'Salvar Sessão',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 16,
+                          ),
+                        ),
                 ),
               ),
             ],
@@ -606,87 +619,96 @@ class _NewSessionScreenState extends State<NewSessionScreen> {
                 ),
               ),
               Expanded(
-                child: ListView.separated(
-                  controller: scrollController,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  itemCount: _patients.length,
-                  separatorBuilder: (context, index) =>
-                      const SizedBox(height: 8),
-                  itemBuilder: (context, index) {
-                    final patient = _patients[index];
-                    final isSelected = _selectedPatient?.id == patient.id;
-                    return Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () {
-                          setState(() => _selectedPatient = patient);
-                          Navigator.pop(context);
-                        },
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? primaryColor.withValues(alpha: 0.1)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(12),
-                            border: isSelected
-                                ? Border.all(color: primaryColor, width: 1.5)
-                                : null,
-                          ),
-                          child: Row(
-                            children: [
-                              CircleAvatar(
-                                radius: 24,
-                                backgroundColor: patient.avatarColor.withValues(
-                                  alpha: 0.1,
+                child: _patients.isEmpty
+                    ? const Center(child: Text('Nenhum paciente cadastrado'))
+                    : ListView.separated(
+                        controller: scrollController,
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        itemCount: _patients.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(height: 8),
+                        itemBuilder: (context, index) {
+                          final patient = _patients[index];
+                          final isSelected = _selectedPatient?.id == patient.id;
+                          return Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: () {
+                                setState(() => _selectedPatient = patient);
+                                Navigator.pop(context);
+                              },
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? primaryColor.withValues(alpha: 0.1)
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: isSelected
+                                      ? Border.all(
+                                          color: primaryColor,
+                                          width: 1.5,
+                                        )
+                                      : null,
                                 ),
-                                child: Text(
-                                  patient.name[0].toUpperCase(),
-                                  style: TextStyle(
-                                    color: patient.avatarColor,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 18,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                child: Row(
                                   children: [
-                                    Text(
-                                      patient.name,
-                                      style: theme.textTheme.titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                            color: theme.colorScheme.onSurface,
-                                          ),
+                                    CircleAvatar(
+                                      radius: 24,
+                                      backgroundColor: patient.avatarColor
+                                          .withValues(alpha: 0.1),
+                                      child: Text(
+                                        patient.name[0].toUpperCase(),
+                                        style: TextStyle(
+                                          color: patient.avatarColor,
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 18,
+                                        ),
+                                      ),
                                     ),
-                                    Text(
-                                      patient.specialty,
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: theme.colorScheme.onSurface
-                                                .withValues(alpha: 0.6),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            patient.name,
+                                            style: theme.textTheme.titleMedium
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w600,
+                                                  color: theme
+                                                      .colorScheme
+                                                      .onSurface,
+                                                ),
                                           ),
+                                          Text(
+                                            patient.specialty,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color: theme
+                                                      .colorScheme
+                                                      .onSurface
+                                                      .withValues(alpha: 0.6),
+                                                ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
+                                    if (isSelected)
+                                      Icon(
+                                        Icons.check_circle,
+                                        color: primaryColor,
+                                        size: 20,
+                                      ),
                                   ],
                                 ),
                               ),
-                              if (isSelected)
-                                Icon(
-                                  Icons.check_circle,
-                                  color: primaryColor,
-                                  size: 20,
-                                ),
-                            ],
-                          ),
-                        ),
+                            ),
+                          );
+                        },
                       ),
-                    );
-                  },
-                ),
               ),
             ],
           ),

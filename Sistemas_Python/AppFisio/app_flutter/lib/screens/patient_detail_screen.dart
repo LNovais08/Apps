@@ -15,18 +15,18 @@ import 'package:app_flutter/utils/validators.dart';
 
 enum _SessionDetailAction { edit, duplicate }
 
-enum _PatientMoreAction { edit, delete, share, print }
+enum _PatientMoreAction { edit, archive, restore, share, print }
 
 class PatientDetailScreen extends StatefulWidget {
   final Patient patient;
   final ValueChanged<Patient> onPatientUpdated;
-  final ValueChanged<Patient> onPatientDeleted;
+  final ValueChanged<Patient> onPatientArchived;
 
   const PatientDetailScreen({
     super.key,
     required this.patient,
     required this.onPatientUpdated,
-    required this.onPatientDeleted,
+    required this.onPatientArchived,
   });
 
   @override
@@ -47,80 +47,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
   bool get _canChangeRecord =>
       !_isLoading && !_isDeleting && _loadError == null;
 
-  // Mock sessions for this patient
-  final List<Session> _sessions = [
-    Session(
-      id: '1',
-      patient: Patient(
-        id: '1',
-        name: 'Ana Silva',
-        specialty: 'Fisioterapia Ortopédica',
-        lastSession: DateTime.now(),
-        avatarColor: const Color(0xFF6A4A9C),
-      ),
-      startTime: DateTime.now().subtract(const Duration(days: 2)),
-      endTime: DateTime.now()
-          .subtract(const Duration(days: 2))
-          .add(const Duration(minutes: 50)),
-      type: SessionType.treatment,
-      status: SessionStatus.completed,
-      room: 'Sala 2',
-      notes: 'Paciente relatou melhora na amplitude de movimento. Aplicado exercícios de fortalecimento de quadríceps e alongamento de cadeia posterior.',
-    ),
-    Session(
-      id: '2',
-      patient: Patient(
-        id: '1',
-        name: 'Carlos Santos',
-        specialty: 'Fisioterapia Neurológica',
-        lastSession: DateTime.now(),
-        avatarColor: const Color(0xFF4A9C6A),
-      ),
-      startTime: DateTime.now().subtract(const Duration(days: 9)),
-      endTime: DateTime.now()
-          .subtract(const Duration(days: 9))
-          .add(const Duration(minutes: 50)),
-      type: SessionType.treatment,
-      status: SessionStatus.completed,
-      room: 'Sala 1',
-      notes: 'Início do protocolo de reabilitação pós-operatória. Orientado sobre exercícios domiciliares. Prescrito crioterapia 3x/dia.',
-    ),
-    Session(
-      id: '3',
-      patient: Patient(
-        id: '1',
-        name: 'Maria Oliveira',
-        specialty: 'Fisioterapia Respiratória',
-        lastSession: DateTime.now(),
-        avatarColor: const Color(0xFF9C6A4A),
-      ),
-      startTime: DateTime.now().subtract(const Duration(days: 16)),
-      endTime: DateTime.now()
-          .subtract(const Duration(days: 16))
-          .add(const Duration(minutes: 50)),
-      type: SessionType.evaluation,
-      status: SessionStatus.completed,
-      room: 'Sala 2',
-      notes: 'Avaliação inicial: artroplastia total de joelho direito há 3 semanas. Amplitude: 0-90 graus. Edema moderado. Plano: ganho de arco de movimento, fortalecimento progressivo, marcha.',
-    ),
-    Session(
-      id: '4',
-      patient: Patient(
-        id: '1',
-        name: 'João Pereira',
-        specialty: 'Fisioterapia Esportiva',
-        lastSession: DateTime.now(),
-        avatarColor: const Color(0xFF4A6A9C),
-      ),
-      startTime: DateTime.now().add(const Duration(days: 3)),
-      endTime: DateTime.now()
-          .add(const Duration(days: 3))
-          .add(const Duration(minutes: 50)),
-      type: SessionType.treatment,
-      status: SessionStatus.scheduled,
-      room: 'Sala 1',
-    ),
-  ];
+  // Arquivados ficam somente para consulta até serem restaurados.
+  bool get _canEditRecord => _canChangeRecord && !_patient.archived;
+
+  List<Session> _sessions = [];
 
   @override
   void initState() {
@@ -137,9 +67,11 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
     });
     try {
       final patient = await _api.getPatient(widget.patient.id);
+      final sessions = await _api.listSessions(patientId: patient.id);
       if (!mounted) return;
       setState(() {
         _patient = patient;
+        _sessions = sessions;
         _isLoading = false;
       });
     } on SessionExpiredException {
@@ -185,7 +117,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                 IconButton(
                   icon: Icon(Icons.edit, color: primaryColor),
                   tooltip: 'Editar paciente',
-                  onPressed: _canChangeRecord ? _editPatient : null,
+                  onPressed: _canEditRecord ? _editPatient : null,
                 ),
                 IconButton(
                   icon: Icon(Icons.more_vert, color: primaryColor),
@@ -225,11 +157,13 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                             const SizedBox(width: 16),
                             Expanded(
                               child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                mainAxisAlignment: MainAxisAlignment.end,
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
                                     _patient.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: theme.textTheme.headlineSmall
                                         ?.copyWith(
                                           fontWeight: FontWeight.w700,
@@ -239,6 +173,8 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                                   const SizedBox(height: 2),
                                   Text(
                                     _patient.specialty,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                     style: theme.textTheme.bodyMedium?.copyWith(
                                       color: theme.colorScheme.onSurface
                                           .withValues(alpha: 0.6),
@@ -246,22 +182,6 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                                   ),
                                 ],
                               ),
-                            ),
-                            Column(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                _QuickActionButton(
-                                  icon: Icons.add_circle_outline,
-                                  label: 'Nova Sessão',
-                                  onTap: () => _openNewSession(context),
-                                ),
-                                const SizedBox(height: 8),
-                                _QuickActionButton(
-                                  icon: Icons.play_circle_outline,
-                                  label: 'Iniciar Sessão',
-                                  onTap: _startSession,
-                                ),
-                              ],
                             ),
                           ],
                         ),
@@ -304,13 +224,15 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openNewSession(context),
-        icon: const Icon(Icons.add),
-        label: const Text('Nova Sessão'),
-        backgroundColor: primaryColor,
-        foregroundColor: Colors.white,
-      ),
+      floatingActionButton: _patient.archived
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _openNewSession(context),
+              icon: const Icon(Icons.add),
+              label: const Text('Nova Sessão'),
+              backgroundColor: primaryColor,
+              foregroundColor: Colors.white,
+            ),
     );
   }
 
@@ -333,6 +255,13 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
               onPressed: _loadPatient,
               icon: const Icon(Icons.refresh),
               label: const Text('Tentar novamente'),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (_patient.archived) ...[
+            const Text(
+              'Paciente arquivado. O histórico está preservado; restaure-o '
+              'para fazer alterações.',
             ),
             const SizedBox(height: 12),
           ],
@@ -365,7 +294,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                 ),
                 const SizedBox(height: 16),
                 TextButton.icon(
-                  onPressed: _canChangeRecord ? _editAnamnesis : null,
+                  onPressed: _canEditRecord ? _editAnamnesis : null,
                   icon: Icon(Icons.edit, size: 18, color: primaryColor),
                   label: Text(
                     'Editar anamnese',
@@ -451,12 +380,14 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                   ),
                 ),
-                const SizedBox(height: 8),
-                TextButton.icon(
-                  onPressed: () => _openNewSession(context),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Agendar nova sessão'),
-                ),
+                if (!_patient.archived) ...[
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: () => _openNewSession(context),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Agendar nova sessão'),
+                  ),
+                ],
               ],
             ),
           ),
@@ -880,23 +811,25 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () => Navigator.pop(
-                          context,
-                          _SessionDetailAction.duplicate,
-                        ),
-                        icon: const Icon(Icons.content_copy),
-                        label: const Text('Duplicar'),
-                        style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                    if (!session.patient.archived) ...[
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () => Navigator.pop(
+                            context,
+                            _SessionDetailAction.duplicate,
+                          ),
+                          icon: const Icon(Icons.content_copy),
+                          label: const Text('Duplicar'),
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -915,30 +848,20 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
   }
 
   Future<void> _editSession(Session session) async {
-    final updatedSession = await Navigator.of(context).push<Session>(
-      MaterialPageRoute(
-        builder: (_) => NewSessionScreen(sessionToEdit: session),
-      ),
-    );
-    if (updatedSession == null || !mounted) return;
-
-    final index = _sessions.indexWhere((item) => item.id == session.id);
-    if (index == -1) {
-      throw StateError('Sessão não encontrada para atualização.');
-    }
-
-    setState(() => _sessions[index] = updatedSession);
+    await _openSessionForm(NewSessionScreen(sessionToEdit: session));
   }
 
   Future<void> _duplicateSession(Session session) async {
-    final duplicatedSession = await Navigator.of(context).push<Session>(
-      MaterialPageRoute(
-        builder: (_) => NewSessionScreen(sessionTemplate: session),
-      ),
-    );
-    if (duplicatedSession == null || !mounted) return;
+    await _openSessionForm(NewSessionScreen(sessionTemplate: session));
+  }
 
-    setState(() => _sessions.add(duplicatedSession));
+  /// Recarrega o histórico do servidor ao voltar do formulário.
+  Future<Session?> _openSessionForm(NewSessionScreen form) async {
+    final saved = await Navigator.of(context)
+        .push<Object?>(MaterialPageRoute(builder: (_) => form));
+    if (!mounted) return null;
+    await _loadPatient();
+    return saved is Session ? saved : null;
   }
 
   Future<void> _editAnamnesis() async {
@@ -974,26 +897,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
   }
 
   void _openNewSession(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => NewSessionScreen(preSelectedPatient: _patient),
-      ),
-    );
-  }
-
-  Future<void> _startSession() async {
-    final session = await Navigator.of(context).push<Session>(
-      MaterialPageRoute(
-        builder: (_) => NewSessionScreen(
-          preSelectedPatient: _patient,
-          startImmediately: true,
-        ),
-      ),
-    );
-    if (session == null || !mounted) return;
-
-    setState(() => _sessions.add(session));
-    await _showSessionDetails(context, session);
+    _openSessionForm(NewSessionScreen(preSelectedPatient: _patient));
   }
 
   Future<void> _showMoreOptions(BuildContext context) async {
@@ -1019,19 +923,27 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            ListTile(
-              leading: Icon(Icons.edit, color: primaryColor),
-              title: const Text('Editar paciente'),
-              onTap: () => Navigator.pop(context, _PatientMoreAction.edit),
-            ),
-            ListTile(
-              leading: Icon(Icons.delete_outline, color: Colors.red),
-              title: const Text(
-                'Excluir paciente',
-                style: TextStyle(color: Colors.red),
+            if (_patient.archived)
+              ListTile(
+                leading: Icon(Icons.unarchive_outlined, color: primaryColor),
+                title: const Text('Restaurar paciente'),
+                onTap: () => Navigator.pop(context, _PatientMoreAction.restore),
+              )
+            else ...[
+              ListTile(
+                leading: Icon(Icons.edit, color: primaryColor),
+                title: const Text('Editar paciente'),
+                onTap: () => Navigator.pop(context, _PatientMoreAction.edit),
               ),
-              onTap: () => Navigator.pop(context, _PatientMoreAction.delete),
-            ),
+              ListTile(
+                leading: Icon(Icons.archive_outlined, color: Colors.red),
+                title: const Text(
+                  'Arquivar paciente',
+                  style: TextStyle(color: Colors.red),
+                ),
+                onTap: () => Navigator.pop(context, _PatientMoreAction.archive),
+              ),
+            ],
             ListTile(
               leading: Icon(Icons.share, color: primaryColor),
               title: const Text('Compartilhar prontuário'),
@@ -1051,8 +963,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
     if (!mounted) return;
     if (action == _PatientMoreAction.edit) {
       await _editPatient();
-    } else if (action == _PatientMoreAction.delete) {
-      await _confirmDeletePatient();
+    } else if (action == _PatientMoreAction.archive) {
+      await _confirmArchivePatient();
+    } else if (action == _PatientMoreAction.restore) {
+      await _restorePatient();
     } else if (action == _PatientMoreAction.share) {
       await _sharePatientRecord();
     } else if (action == _PatientMoreAction.print) {
@@ -1110,14 +1024,15 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
     }
   }
 
-  Future<void> _confirmDeletePatient() async {
-    final shouldDelete = await showDialog<bool>(
+  Future<void> _confirmArchivePatient() async {
+    final shouldArchive = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Excluir paciente?'),
+        title: const Text('Arquivar paciente?'),
         content: Text(
-          'Deseja excluir ${_patient.name} da lista de pacientes? '
-          'Esta ação não pode ser desfeita.',
+          '${_patient.name} sairá da lista de ativos. O prontuário e o '
+          'histórico serão mantidos e o paciente poderá ser restaurado. '
+          'Sessões já agendadas continuam na agenda até serem canceladas.',
         ),
         actions: [
           TextButton(
@@ -1127,20 +1042,38 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Excluir'),
+            child: const Text('Arquivar'),
           ),
         ],
       ),
     );
-    if (shouldDelete != true || !mounted) return;
+    if (shouldArchive != true || !mounted) return;
 
-    setState(() => _isDeleting = true);
-    try {
-      await _api.deletePatient(_patient.id);
-      widget.onPatientDeleted(_patient);
+    await _runPatientAction(() async {
+      await _api.archivePatient(_patient.id);
+      widget.onPatientArchived(_patient);
       if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
         Navigator.of(context).pop();
       }
+    });
+  }
+
+  Future<void> _restorePatient() => _runPatientAction(() async {
+    final restored = await _api.restorePatient(_patient.id);
+    widget.onPatientUpdated(restored);
+    if (!mounted) return;
+    setState(() {
+      _patient = restored;
+      _isDeleting = false;
+    });
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Paciente restaurado.')));
+  });
+
+  Future<void> _runPatientAction(Future<void> Function() action) async {
+    setState(() => _isDeleting = true);
+    try {
+      await action();
     } on SessionExpiredException {
       if (mounted) returnToLogin(context);
     } on ApiException catch (error) {
@@ -1458,11 +1391,13 @@ class _SectionHeader extends StatelessWidget {
       children: [
         Icon(icon, color: primaryColor, size: 22),
         const SizedBox(width: 8),
-        Text(
-          title,
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: theme.colorScheme.onSurface,
+        Expanded(
+          child: Text(
+            title,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: theme.colorScheme.onSurface,
+            ),
           ),
         ),
       ],
@@ -1547,52 +1482,6 @@ class _InfoRow extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _QuickActionButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  const _QuickActionButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final primaryColor = theme.colorScheme.primary;
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: primaryColor.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: primaryColor.withValues(alpha: 0.3)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: primaryColor, size: 20),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: TextStyle(
-                color: primaryColor,
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

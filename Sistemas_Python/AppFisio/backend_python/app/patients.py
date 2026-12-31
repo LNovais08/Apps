@@ -5,7 +5,7 @@ import sqlite3
 import uuid
 from collections.abc import Callable
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -14,8 +14,15 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validat
 _EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _REQUIRED_TEXT = {"name": 150, "specialty": 100}
 _OPTIONAL_TEXT = {"phone": 30, "email": 254, "address": 300, "notes": 10_000}
-_SUMMARY_COLUMNS = "id, name, specialty, phone, email, birth_date, avatar_color"
-_DETAIL_COLUMNS = f"{_SUMMARY_COLUMNS}, address, notes"
+SUMMARY_COLUMNS = (
+    "id, name, specialty, phone, email, birth_date, avatar_color, "
+    "archived_at IS NOT NULL AS archived, "
+    "(SELECT MAX(start_time) FROM appointments "
+    "WHERE appointments.patient_id = patients.id "
+    "AND appointments.status = 'completed') AS last_session"
+)
+_DETAIL_COLUMNS = f"{SUMMARY_COLUMNS}, address, notes"
+_ARCHIVED_MESSAGE = "Paciente arquivado. Restaure-o para fazer alterações."
 
 
 def create_patients_table(connection: sqlite3.Connection) -> None:
@@ -33,10 +40,16 @@ def create_patients_table(connection: sqlite3.Connection) -> None:
             address TEXT,
             notes TEXT,
             avatar_color INTEGER NOT NULL,
+            archived_at TEXT,
             UNIQUE (owner_user_id, client_request_id)
         )
         """
     )
+    columns = {
+        row["name"] for row in connection.execute("PRAGMA table_info(patients)")
+    }
+    if "archived_at" not in columns:
+        connection.execute("ALTER TABLE patients ADD COLUMN archived_at TEXT")
 
 
 class _PatientInput(BaseModel):
@@ -118,6 +131,8 @@ class PatientSummary(BaseModel):
     email: str | None
     birth_date: date | None
     avatar_color: int
+    archived: bool
+    last_session: datetime | None
 
 
 class PatientDetail(PatientSummary):
@@ -158,12 +173,15 @@ def create_patients_router(
         return PatientDetail(**dict(row))
 
     @router.get("", response_model=list[PatientSummary])
-    def list_patients(user_id: UserId) -> list[PatientSummary]:
+    def list_patients(
+        user_id: UserId, archived: bool = False
+    ) -> list[PatientSummary]:
         with closing(connect_database()) as connection:
             rows = connection.execute(
-                f"SELECT {_SUMMARY_COLUMNS} FROM patients "
-                "WHERE owner_user_id = ? ORDER BY rowid DESC",
-                (user_id,),
+                f"SELECT {SUMMARY_COLUMNS} FROM patients "
+                "WHERE owner_user_id = ? AND (archived_at IS NOT NULL) = ? "
+                "ORDER BY rowid DESC",
+                (user_id, archived),
             ).fetchall()
         return [PatientSummary(**dict(row)) for row in rows]
 
@@ -212,19 +230,36 @@ def create_patients_router(
                 assignments = ", ".join(f"{column} = ?" for column in values)
                 connection.execute(
                     f"UPDATE patients SET {assignments} "
-                    "WHERE id = ? AND owner_user_id = ?",
+                    "WHERE id = ? AND owner_user_id = ? AND archived_at IS NULL",
                     (*values.values(), patient_id, user_id),
                 )
-            return fetch(connection, patient_id, user_id)
+            patient = fetch(connection, patient_id, user_id)
+            if patient.archived:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT, detail=_ARCHIVED_MESSAGE
+                )
+            return patient
 
     @router.delete("/{patient_id}", status_code=status.HTTP_204_NO_CONTENT)
-    def delete_patient(patient_id: str, user_id: UserId) -> None:
+    def archive_patient(patient_id: str, user_id: UserId) -> None:
+        """Arquiva sem apagar o prontuário nem o histórico de sessões."""
         with closing(connect_database()) as connection, connection:
             cursor = connection.execute(
-                "DELETE FROM patients WHERE id = ? AND owner_user_id = ?",
-                (patient_id, user_id),
+                "UPDATE patients SET archived_at = COALESCE(archived_at, ?) "
+                "WHERE id = ? AND owner_user_id = ?",
+                (datetime.now().isoformat(timespec="seconds"), patient_id, user_id),
             )
             if cursor.rowcount == 0:
                 raise _not_found()
+
+    @router.post("/{patient_id}/restore", response_model=PatientDetail)
+    def restore_patient(patient_id: str, user_id: UserId) -> PatientDetail:
+        with closing(connect_database()) as connection, connection:
+            connection.execute(
+                "UPDATE patients SET archived_at = NULL "
+                "WHERE id = ? AND owner_user_id = ?",
+                (patient_id, user_id),
+            )
+            return fetch(connection, patient_id, user_id)
 
     return router

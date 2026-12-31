@@ -1,8 +1,24 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:app_flutter/models/patient.dart';
 import 'package:app_flutter/models/session.dart';
 import 'package:app_flutter/screens/new_session_screen.dart' as ns;
+import 'package:app_flutter/services/api_client.dart';
+import 'package:app_flutter/widgets/form_submission.dart';
 import 'package:app_flutter/widgets/session_card.dart';
+
+const _months = [
+  'janeiro',
+  'fevereiro',
+  'março',
+  'abril',
+  'maio',
+  'junho',
+  'julho',
+  'agosto',
+  'setembro',
+  'outubro',
+  'novembro',
+  'dezembro',
+];
 
 class AgendaScreen extends StatefulWidget {
   const AgendaScreen({super.key});
@@ -14,140 +30,40 @@ class AgendaScreen extends StatefulWidget {
 class AgendaScreenState extends State<AgendaScreen> {
   DateTime _selectedDate = DateTime.now();
 
-  late final List<Session> _sessions = [
-    Session(
-      id: '1',
-      patient: Patient(
-        id: '1',
-        name: 'Ana Silva',
-        specialty: 'Fisioterapia Ortopédica',
-        lastSession: _selectedDate.subtract(const Duration(days: 2)),
-        avatarColor: const Color(0xFF6A4A9C),
-      ),
-      startTime: DateTime(
-        _selectedDate.year,
-        _selectedDate.month,
-        _selectedDate.day,
-        8,
-      ),
-      endTime: DateTime(
-        _selectedDate.year,
-        _selectedDate.month,
-        _selectedDate.day,
-        8,
-        50,
-      ),
-      type: SessionType.evaluation,
-      status: SessionStatus.scheduled,
-      room: 'Sala 2',
-    ),
-    Session(
-      id: '2',
-      patient: Patient(
-        id: '2',
-        name: 'Carlos Santos',
-        specialty: 'Fisioterapia Neurológica',
-        lastSession: _selectedDate.subtract(const Duration(days: 5)),
-        avatarColor: const Color(0xFF4A9C6A),
-      ),
-      startTime: DateTime(
-        _selectedDate.year,
-        _selectedDate.month,
-        _selectedDate.day,
-        9,
-      ),
-      endTime: DateTime(
-        _selectedDate.year,
-        _selectedDate.month,
-        _selectedDate.day,
-        9,
-        50,
-      ),
-      type: SessionType.treatment,
-      status: SessionStatus.inProgress,
-      room: 'Sala 1',
-    ),
-    Session(
-      id: '3',
-      patient: Patient(
-        id: '3',
-        name: 'Maria Oliveira',
-        specialty: 'Fisioterapia Respiratória',
-        lastSession: _selectedDate.subtract(const Duration(days: 1)),
-        avatarColor: const Color(0xFF9C6A4A),
-      ),
-      startTime: DateTime(
-        _selectedDate.year,
-        _selectedDate.month,
-        _selectedDate.day,
-        10,
-        30,
-      ),
-      endTime: DateTime(
-        _selectedDate.year,
-        _selectedDate.month,
-        _selectedDate.day,
-        11,
-        20,
-      ),
-      type: SessionType.treatment,
-      status: SessionStatus.scheduled,
-      room: 'Sala 3',
-    ),
-    Session(
-      id: '4',
-      patient: Patient(
-        id: '4',
-        name: 'João Pereira',
-        specialty: 'Fisioterapia Esportiva',
-        lastSession: _selectedDate.subtract(const Duration(days: 10)),
-        avatarColor: const Color(0xFF4A6A9C),
-      ),
-      startTime: DateTime(
-        _selectedDate.year,
-        _selectedDate.month,
-        _selectedDate.day,
-        14,
-      ),
-      endTime: DateTime(
-        _selectedDate.year,
-        _selectedDate.month,
-        _selectedDate.day,
-        14,
-        50,
-      ),
-      type: SessionType.reevaluation,
-      status: SessionStatus.scheduled,
-      room: 'Sala 1',
-    ),
-    Session(
-      id: '5',
-      patient: Patient(
-        id: '5',
-        name: 'Fernanda Costa',
-        specialty: 'Fisioterapia Pélvica',
-        lastSession: _selectedDate.subtract(const Duration(days: 3)),
-        avatarColor: const Color(0xFF9C4A8A),
-      ),
-      startTime: DateTime(
-        _selectedDate.year,
-        _selectedDate.month,
-        _selectedDate.day,
-        15,
-        30,
-      ),
-      endTime: DateTime(
-        _selectedDate.year,
-        _selectedDate.month,
-        _selectedDate.day,
-        16,
-        20,
-      ),
-      type: SessionType.treatment,
-      status: SessionStatus.completed,
-      room: 'Sala 2',
-    ),
-  ];
+  List<Session> _sessions = [];
+  bool _isLoading = true;
+  String? _loadError;
+  int _loadGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSessions();
+  }
+
+  Future<void> _loadSessions() async {
+    final generation = ++_loadGeneration;
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      final sessions = await ApiClient.instance.listSessions();
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _sessions = sessions;
+        _isLoading = false;
+      });
+    } on SessionExpiredException {
+      if (mounted) returnToLogin(context);
+    } on ApiException catch (error) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = error.message;
+      });
+    }
+  }
 
   List<Session> get _todaySessions {
     return _sessions.where((s) {
@@ -157,20 +73,26 @@ class AgendaScreenState extends State<AgendaScreen> {
     }).toList()..sort((a, b) => a.startTime.compareTo(b.startTime));
   }
 
-  Future<void> _openNewSession() async {
-    final session = await Navigator.of(context).push<Session>(
-      MaterialPageRoute(builder: (_) => const ns.NewSessionScreen()),
+  Future<void> _openSessionForm([Session? sessionToEdit]) async {
+    final session = await Navigator.of(context).push<Object?>(
+      MaterialPageRoute(
+        builder: (_) => ns.NewSessionScreen(sessionToEdit: sessionToEdit),
+      ),
     );
-    if (!mounted || session == null) return;
-    addSession(session);
+    if (!mounted) return;
+    if (session is Session) {
+      addSession(session);
+    } else {
+      // Um envio pode ter concluído depois de o formulário ser fechado.
+      await _loadSessions();
+    }
   }
 
+  /// Mostra o dia de uma sessão já salva e atualiza a lista.
   void addSession(Session session) {
     if (!mounted) return;
-    setState(() {
-      _sessions.add(session);
-      _selectedDate = session.startTime;
-    });
+    setState(() => _selectedDate = session.startTime);
+    _loadSessions();
   }
 
   void _showSessionDetails(Session session) {
@@ -190,6 +112,10 @@ class AgendaScreenState extends State<AgendaScreen> {
               const SizedBox(height: 8),
               Text(session.notes!),
             ],
+            if (session.patient.archived) ...[
+              const SizedBox(height: 8),
+              const Text('Paciente arquivado.'),
+            ],
           ],
         ),
         actions: [
@@ -197,10 +123,57 @@ class AgendaScreenState extends State<AgendaScreen> {
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Fechar'),
           ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              _openSessionForm(session);
+            },
+            child: const Text('Editar'),
+          ),
         ],
       ),
     );
   }
+
+  Widget _buildSessionList() {
+    if (_sessions.isEmpty) {
+      if (_isLoading) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (_loadError != null) return Center(child: _buildLoadError());
+    }
+    final sessions = _todaySessions;
+    if (sessions.isEmpty) {
+      return _EmptyAgendaState(selectedDate: _selectedDate);
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: sessions.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        final session = sessions[index];
+        return SessionCard(
+          session: session,
+          onTap: () => _showSessionDetails(session),
+        );
+      },
+    );
+  }
+
+  Widget _buildLoadError() => Padding(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(_loadError!, textAlign: TextAlign.center),
+        TextButton.icon(
+          onPressed: _loadSessions,
+          icon: const Icon(Icons.refresh),
+          label: const Text('Tentar novamente'),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -230,11 +203,22 @@ class AgendaScreenState extends State<AgendaScreen> {
                       ),
                       IconButton(
                         icon: Icon(Icons.add, color: primaryColor, size: 28),
-                        onPressed: _openNewSession,
+                        onPressed: _openSessionForm,
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '${_months[_selectedDate.month - 1]} de ${_selectedDate.year}',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   _CalendarWeekSelector(
                     selectedDate: _selectedDate,
                     onDateSelected: (date) =>
@@ -245,28 +229,16 @@ class AgendaScreenState extends State<AgendaScreen> {
             ),
 
             // Lista de sessões
-            Expanded(
-              child: _todaySessions.isEmpty
-                  ? _EmptyAgendaState(selectedDate: _selectedDate)
-                  : ListView.separated(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: _todaySessions.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
-                      itemBuilder: (context, index) {
-                        final session = _todaySessions[index];
-                        return SessionCard(
-                          session: session,
-                          onTap: () => _showSessionDetails(session),
-                        );
-                      },
-                    ),
-            ),
+            if (_isLoading && _sessions.isNotEmpty)
+              const LinearProgressIndicator(minHeight: 2),
+            if (_loadError != null && _sessions.isNotEmpty) _buildLoadError(),
+            Expanded(child: _buildSessionList()),
           ],
         ),
       ),
       floatingActionButton: FloatingActionButton(
         heroTag: 'agenda-create-session',
-        onPressed: _openNewSession,
+        onPressed: _openSessionForm,
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
         child: const Icon(Icons.add),
@@ -438,20 +410,6 @@ class _EmptyAgendaState extends StatelessWidget {
   }
 
   String _formatDate(DateTime date) {
-    const months = [
-      'janeiro',
-      'fevereiro',
-      'março',
-      'abril',
-      'maio',
-      'junho',
-      'julho',
-      'agosto',
-      'setembro',
-      'outubro',
-      'novembro',
-      'dezembro',
-    ];
-    return '${date.day} de ${months[date.month - 1]}';
+    return '${date.day} de ${_months[date.month - 1]} de ${date.year}';
   }
 }

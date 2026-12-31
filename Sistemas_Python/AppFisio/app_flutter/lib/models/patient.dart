@@ -11,6 +11,7 @@ class Patient {
   final DateTime? birthDate;
   final String? address;
   final String? notes;
+  final bool archived;
 
   const Patient({
     required this.id,
@@ -23,6 +24,7 @@ class Patient {
     this.birthDate,
     this.address,
     this.notes,
+    this.archived = false,
   });
 
   factory Patient.fromJson(Map<String, dynamic> json) {
@@ -33,6 +35,7 @@ class Patient {
       'avatar_color': final int avatarColor,
     }) {
       final birthDate = json['birth_date'];
+      final lastSession = json['last_session'];
       return Patient(
         id: id,
         name: name,
@@ -43,6 +46,8 @@ class Patient {
         birthDate: birthDate is String ? DateTime.parse(birthDate) : null,
         address: json['address'] as String?,
         notes: json['notes'] as String?,
+        lastSession: lastSession is String ? DateTime.parse(lastSession) : null,
+        archived: json['archived'] == true,
       );
     }
     throw const FormatException('Dados de paciente inválidos.');
@@ -90,6 +95,7 @@ class Patient {
     DateTime? birthDate,
     String? address,
     String? notes,
+    bool? archived,
   }) {
     return Patient(
       id: id ?? this.id,
@@ -102,6 +108,7 @@ class Patient {
       birthDate: birthDate ?? this.birthDate,
       address: address ?? this.address,
       notes: notes ?? this.notes,
+      archived: archived ?? this.archived,
     );
   }
 
@@ -119,7 +126,8 @@ class Patient {
           email == other.email &&
           birthDate == other.birthDate &&
           address == other.address &&
-          notes == other.notes;
+          notes == other.notes &&
+          archived == other.archived;
 
   @override
   int get hashCode => Object.hash(
@@ -133,6 +141,7 @@ class Patient {
     birthDate,
     address,
     notes,
+    archived,
   );
 
   @override

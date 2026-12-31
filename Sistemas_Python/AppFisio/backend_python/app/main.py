@@ -16,7 +16,14 @@ from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2 import id_token as google_id_token
 from pydantic import BaseModel, Field, field_validator
 
+from app.appointments import create_appointments_router, create_appointments_table
 from app.patients import create_patients_router, create_patients_table
+from app.pilates_attendance import create_pilates_attendance_router, create_pilates_attendance_tables
+from app.pilates_classes import create_pilates_classes_router, create_pilates_classes_tables
+from app.pilates_participants import (
+    create_pilates_participants_router,
+    create_pilates_participants_table,
+)
 from app.sessions import (
     create_sessions_table,
     find_user_id,
@@ -148,7 +155,7 @@ def create_app(
     @application.middleware("http")
     async def disable_caching_of_private_data(request: Request, call_next):
         response = await call_next(request)
-        if request.url.path.startswith(("/auth", "/patients")):
+        if request.url.path.startswith(("/auth", "/patients", "/sessions", "/pilates")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -183,6 +190,10 @@ def create_app(
         )
         create_sessions_table(connection)
         create_patients_table(connection)
+        create_appointments_table(connection)
+        create_pilates_participants_table(connection)
+        create_pilates_classes_tables(connection)
+        create_pilates_attendance_tables(connection)
         connection.commit()
         return connection
 
@@ -208,6 +219,18 @@ def create_app(
 
     application.include_router(
         create_patients_router(connect_database, current_user_id)
+    )
+    application.include_router(
+        create_appointments_router(connect_database, current_user_id)
+    )
+    application.include_router(
+        create_pilates_participants_router(connect_database, current_user_id)
+    )
+    application.include_router(
+        create_pilates_classes_router(connect_database, current_user_id)
+    )
+    application.include_router(
+        create_pilates_attendance_router(connect_database, current_user_id)
     )
 
     @application.get("/")

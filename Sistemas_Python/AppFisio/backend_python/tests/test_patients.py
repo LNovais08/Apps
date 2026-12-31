@@ -36,7 +36,7 @@ def sign_up(client: TestClient, email: str = "fisio@example.com") -> dict[str, s
     return {"Authorization": f"Bearer {response.headers['X-Session-Token']}"}
 
 
-def test_create_read_update_and_delete_patient(tmp_path) -> None:
+def test_create_read_update_and_archive_patient(tmp_path) -> None:
     client = make_client(tmp_path)
     auth = sign_up(client)
 
@@ -59,9 +59,20 @@ def test_create_read_update_and_delete_patient(tmp_path) -> None:
     assert updated.json() == {**patient, "name": "Nome Alterado", "phone": None}
 
     assert client.delete(url, headers=auth).status_code == 204
-    assert client.get(url, headers=auth).status_code == 404
-    assert client.delete(url, headers=auth).status_code == 404
+    assert client.delete(url, headers=auth).status_code == 204
     assert client.get("/patients", headers=auth).json() == []
+    archived = client.get("/patients?archived=true", headers=auth).json()
+    assert [item["id"] for item in archived] == [patient["id"]]
+    assert client.get(url, headers=auth).json() == {
+        **updated.json(),
+        "archived": True,
+    }
+    assert client.patch(url, json={"name": "Z"}, headers=auth).status_code == 409
+
+    restored = client.post(f"{url}/restore", headers=auth)
+    assert restored.json() == updated.json()
+    assert client.get("/patients?archived=true", headers=auth).json() == []
+    assert client.delete("/patients/unknown", headers=auth).status_code == 404
 
 
 def test_repeated_submission_does_not_duplicate_patient(tmp_path) -> None:
@@ -114,6 +125,10 @@ def test_patient_routes_require_a_valid_session(tmp_path, monkeypatch) -> None:
         ("POST", "/patients"),
         ("PATCH", "/patients/any-id"),
         ("DELETE", "/patients/any-id"),
+        ("POST", "/patients/any-id/restore"),
+        ("GET", "/sessions"),
+        ("POST", "/sessions"),
+        ("PATCH", "/sessions/any-id"),
     ]
 
     for method, url in requests:

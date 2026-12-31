@@ -1,0 +1,5 @@
+flet
+Unidecode
+pandas
+matplotlib
+numpy

@@ -1,7 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:app_flutter/widgets/custom_text_field.dart';
 import 'package:app_flutter/models/pilates_participant.dart';
+import 'package:app_flutter/models/pilates_class.dart';
+import 'package:app_flutter/models/pilates_enrollment.dart';
+import 'package:app_flutter/models/pilates_attendance.dart';
 import 'package:app_flutter/utils/validators.dart';
+import 'package:app_flutter/services/api_client.dart';
+import 'package:app_flutter/widgets/form_submission.dart';
 
 class PilatesParticipantDetailScreen extends StatefulWidget {
   final PilatesParticipant participant;
@@ -19,18 +24,20 @@ class PilatesParticipantDetailScreenState
   late TextEditingController _nameController;
   late TextEditingController _emailController;
   late TextEditingController _phoneController;
-  late String _selectedClass;
+  late TextEditingController _classController;
+  late PilatesParticipant _participant;
+  bool _isSaving = false;
+  bool _loadingLinks = true;
+  bool _linking = false;
+  String? _linksError;
+  List<PilatesClass> _linkedClasses = [];
+  List<PilatesClass> _availableClasses = [];
+  List<PilatesAttendanceHistory> _attendanceHistory = [];
+  bool _loadingAttendance = true;
+  String? _attendanceError;
   late String _selectedPlan;
   late ParticipantStatus _selectedStatus;
   late Color _avatarColor;
-
-  final List<String> _classes = [
-    'Pilates Solo Iniciante',
-    'Pilates Aparelhos Intermediário',
-    'Pilates Gestante',
-    'Pilates Reabilitação Lombar',
-    'Pilates Avançado',
-  ];
 
   final List<String> _plans = [
     'Avulso',
@@ -55,13 +62,133 @@ class PilatesParticipantDetailScreenState
   @override
   void initState() {
     super.initState();
+    _participant = widget.participant;
     _nameController = TextEditingController(text: widget.participant.name);
     _emailController = TextEditingController(text: widget.participant.email);
     _phoneController = TextEditingController(text: widget.participant.phone);
-    _selectedClass = widget.participant.className;
+    _classController = TextEditingController(
+      text: widget.participant.className,
+    );
     _selectedPlan = widget.participant.plan;
     _selectedStatus = widget.participant.status;
     _avatarColor = widget.participant.avatarColor;
+    _loadClassLinks();
+    _loadAttendance();
+  }
+
+  Future<void> _loadAttendance() async {
+    setState(() {
+      _loadingAttendance = true;
+      _attendanceError = null;
+    });
+    try {
+      final history = await ApiClient.instance.pilatesAttendanceHistory(
+        PilatesPersonKind.participant,
+        _participant.id,
+      );
+      if (!mounted) return;
+      setState(() {
+        _attendanceHistory = history;
+        _loadingAttendance = false;
+      });
+    } on SessionExpiredException {
+      if (mounted) returnToLogin(context);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _attendanceError = error.message;
+        _loadingAttendance = false;
+      });
+    }
+  }
+
+  Future<void> _loadClassLinks() async {
+    setState(() {
+      _loadingLinks = true;
+      _linksError = null;
+    });
+    try {
+      final result = await Future.wait([
+        ApiClient.instance.participantPilatesClasses(_participant.id),
+        ApiClient.instance.listPilatesClasses(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _linkedClasses = result[0];
+        _availableClasses = result[1];
+        _loadingLinks = false;
+      });
+    } on SessionExpiredException {
+      if (mounted) returnToLogin(context);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _linksError = error.message;
+        _loadingLinks = false;
+      });
+    }
+  }
+
+  Future<void> _linkClass() async {
+    final linkedIds = _linkedClasses.map((group) => group.id).toSet();
+    final options = _availableClasses
+        .where((group) => !linkedIds.contains(group.id))
+        .toList();
+    if (options.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nenhuma turma ativa disponível para vincular.'),
+        ),
+      );
+      return;
+    }
+    final selected = await showDialog<PilatesClass>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Vincular turma'),
+        children: options
+            .map(
+              (group) => SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, group),
+                child: Text('${group.name} • ${group.schedule}'),
+              ),
+            )
+            .toList(),
+      ),
+    );
+    if (!mounted || selected == null) return;
+    setState(() => _linking = true);
+    try {
+      final status = await ApiClient.instance.enrollPilatesPerson(
+        selected.id,
+        PilatesPersonKind.participant,
+        _participant.id,
+      );
+      if (mounted) {
+        await _loadClassLinks();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                status == PilatesEnrollmentStatus.waiting
+                    ? 'Participante incluído na lista de espera.'
+                    : 'Participante inscrito na turma.',
+              ),
+            ),
+          );
+        }
+      }
+    } on SessionExpiredException {
+      if (mounted) returnToLogin(context);
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+        await _loadClassLinks();
+      }
+    } finally {
+      if (mounted) setState(() => _linking = false);
+    }
   }
 
   @override
@@ -69,6 +196,7 @@ class PilatesParticipantDetailScreenState
     _nameController.dispose();
     _emailController.dispose();
     _phoneController.dispose();
+    _classController.dispose();
     super.dispose();
   }
 
@@ -76,7 +204,7 @@ class PilatesParticipantDetailScreenState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final primaryColor = theme.colorScheme.primary;
-    final participant = widget.participant;
+    final participant = _participant;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -127,13 +255,15 @@ class PilatesParticipantDetailScreenState
                     color: primaryColor,
                   ),
                 ),
-                onPressed: () {
-                  if (_isEditing) {
-                    _saveChanges();
-                  } else {
-                    setState(() => _isEditing = true);
-                  }
-                },
+                onPressed: _isSaving
+                    ? null
+                    : () {
+                        if (_isEditing) {
+                          _saveChanges();
+                        } else {
+                          setState(() => _isEditing = true);
+                        }
+                      },
               ),
               const SizedBox(width: 12),
             ],
@@ -216,6 +346,9 @@ class PilatesParticipantDetailScreenState
                   _buildClassPlanSection(theme),
                   const SizedBox(height: 24),
 
+                  _buildLinkedClasses(theme),
+                  const SizedBox(height: 24),
+
                   // Attendance Section
                   _buildAttendanceSection(theme, participant),
                   const SizedBox(height: 24),
@@ -233,13 +366,55 @@ class PilatesParticipantDetailScreenState
       ),
       floatingActionButton: _isEditing
           ? FloatingActionButton.extended(
-              onPressed: _saveChanges,
+              onPressed: _isSaving ? null : _saveChanges,
               backgroundColor: primaryColor,
               foregroundColor: Colors.white,
               icon: const Icon(Icons.save),
               label: const Text('Salvar Alterações'),
             )
           : null,
+    );
+  }
+
+  Widget _buildLinkedClasses(ThemeData theme) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Turmas vinculadas', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            if (_loadingLinks)
+              const CircularProgressIndicator()
+            else if (_linksError != null) ...[
+              Text(_linksError!),
+              TextButton(
+                onPressed: _loadClassLinks,
+                child: const Text('Tentar novamente'),
+              ),
+            ] else ...[
+              if (_linkedClasses.isEmpty)
+                const Text('Nenhuma turma vinculada.')
+              else
+                ..._linkedClasses.map(
+                  (group) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(group.name),
+                    subtitle: Text(
+                      '${group.schedule}${group.enrollmentStatus == PilatesEnrollmentStatus.waiting ? ' • Lista de espera' : ''}${group.archived ? ' • Arquivada' : ''}',
+                    ),
+                  ),
+                ),
+              TextButton.icon(
+                onPressed: _linking ? null : _linkClass,
+                icon: const Icon(Icons.link),
+                label: const Text('Vincular turma'),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -297,11 +472,6 @@ class PilatesParticipantDetailScreenState
         'icon': Icons.calendar_today_outlined,
         'label': 'Início no Pilates',
         'value': participant.formattedJoinDate,
-      },
-      {
-        'icon': Icons.fitness_center_outlined,
-        'label': 'Última Frequência',
-        'value': participant.formattedLastAttendance,
       },
     ];
 
@@ -407,7 +577,7 @@ class PilatesParticipantDetailScreenState
   }
 
   Widget _buildClassPlanSection(ThemeData theme) {
-    final participant = widget.participant;
+    final participant = _participant;
 
     return Card(
       elevation: 0,
@@ -429,8 +599,10 @@ class PilatesParticipantDetailScreenState
               _buildInfoRow(
                 theme,
                 icon: Icons.fitness_center,
-                label: 'Turma',
-                value: participant.className,
+                label: 'Turma informativa',
+                value: participant.className.isEmpty
+                    ? 'Não informada'
+                    : participant.className,
               ),
               const SizedBox(height: 12),
               _buildInfoRow(
@@ -448,43 +620,10 @@ class PilatesParticipantDetailScreenState
                 valueColor: participant.statusColor,
               ),
             ] else ...[
-              // Turma dropdown
-              Text(
-                'Turma',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: theme.scaffoldBackgroundColor,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: theme.dividerColor),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _selectedClass,
-                    isExpanded: true,
-                    icon: Icon(
-                      Icons.keyboard_arrow_down,
-                      color: theme.colorScheme.primary,
-                    ),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurface,
-                    ),
-                    items: _classes.map((cls) {
-                      return DropdownMenuItem(value: cls, child: Text(cls));
-                    }).toList(),
-                    onChanged: (value) =>
-                        setState(() => _selectedClass = value!),
-                  ),
-                ),
+              CustomTextField(
+                controller: _classController,
+                label: 'Turma (opcional, informativo)',
+                hintText: 'Nome da turma',
               ),
               const SizedBox(height: 16),
               // Plano dropdown
@@ -517,7 +656,7 @@ class PilatesParticipantDetailScreenState
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurface,
                     ),
-                    items: _plans.map((plan) {
+                    items: {..._plans, _selectedPlan}.map((plan) {
                       return DropdownMenuItem(value: plan, child: Text(plan));
                     }).toList(),
                     onChanged: (value) =>
@@ -632,90 +771,27 @@ class PilatesParticipantDetailScreenState
               ),
             ),
             const SizedBox(height: 16),
-            // Mock attendance data
-            _buildAttendanceItem(
-              theme,
-              'Segunda-feira, 02/12',
-              'Presente',
-              const Color(0xFF4A9C6A),
-              Icons.check_circle,
-            ),
-            _buildAttendanceItem(
-              theme,
-              'Quarta-feira, 04/12',
-              'Presente',
-              const Color(0xFF4A9C6A),
-              Icons.check_circle,
-            ),
-            _buildAttendanceItem(
-              theme,
-              'Sexta-feira, 06/12',
-              'Falta',
-              Colors.grey,
-              Icons.cancel,
-            ),
-            _buildAttendanceItem(
-              theme,
-              'Segunda-feira, 09/12',
-              'Presente',
-              const Color(0xFF4A9C6A),
-              Icons.check_circle,
-            ),
-            _buildAttendanceItem(
-              theme,
-              'Quarta-feira, 11/12',
-              'Presente',
-              const Color(0xFF4A9C6A),
-              Icons.check_circle,
-            ),
+            if (_loadingAttendance)
+              const CircularProgressIndicator()
+            else if (_attendanceError != null) ...[
+              Text(_attendanceError!),
+              TextButton(
+                onPressed: _loadAttendance,
+                child: const Text('Tentar novamente'),
+              ),
+            ] else if (_attendanceHistory.isEmpty)
+              const Text('Nenhuma frequência encontrada.')
+            else
+              for (final entry in _attendanceHistory)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(entry.className),
+                  subtitle: Text(
+                    '${entry.date} • ${entry.time ?? 'Sem horário'} • ${entry.person.status?.label ?? 'Pendente'}',
+                  ),
+                ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildAttendanceItem(
-    ThemeData theme,
-    String date,
-    String status,
-    Color statusColor,
-    IconData icon,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: statusColor, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  date,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                Text(
-                  status,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: statusColor,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -844,16 +920,49 @@ class PilatesParticipantDetailScreenState
     return '${date.day} de ${months[date.month - 1]} de ${date.year}';
   }
 
-  void _saveChanges() {
-    // In a real app, this would save to a backend
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Alterações salvas com sucesso!'),
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
-    setState(() => _isEditing = false);
+  Future<void> _saveChanges() async {
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final phone = _phoneController.text.trim();
+    if (name.isEmpty || phone.isEmpty || !isValidEmail(email)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Informe nome, telefone e e-mail válido.'),
+        ),
+      );
+      return;
+    }
+    setState(() => _isSaving = true);
+    try {
+      final saved = await ApiClient.instance.updatePilatesParticipant(
+        PilatesParticipant(
+          id: _participant.id,
+          name: name,
+          email: email,
+          phone: phone,
+          className: _classController.text.trim(),
+          plan: _selectedPlan,
+          status: _selectedStatus,
+          avatarColor: _avatarColor,
+          joinDate: _participant.joinDate,
+        ),
+      );
+      if (!mounted) return;
+      setState(() {
+        _participant = saved;
+        _isEditing = false;
+        _isSaving = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Alterações salvas com sucesso!')),
+      );
+    } on SessionExpiredException {
+      if (mounted) returnToLogin(context);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    }
   }
 }

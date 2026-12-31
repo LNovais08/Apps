@@ -48,6 +48,42 @@ class Session {
     this.therapistId,
   });
 
+  factory Session.fromJson(Map<String, dynamic> json) {
+    if (json case {
+      'id': final String id,
+      'patient': final Map<String, dynamic> patient,
+      'start_time': final String startTime,
+      'end_time': final String endTime,
+      'type': final String type,
+      'status': final String status,
+    }) {
+      return Session(
+        id: id,
+        patient: Patient.fromJson(patient),
+        startTime: DateTime.parse(startTime),
+        endTime: DateTime.parse(endTime),
+        type: SessionType.values.asNameMap()[type] ?? _invalid(),
+        status: SessionStatus.values.asNameMap()[status] ?? _invalid(),
+        room: json['room'] as String? ?? '',
+        notes: json['notes'] as String?,
+      );
+    }
+    _invalid();
+  }
+
+  static Never _invalid() =>
+      throw const FormatException('Dados de sessão inválidos.');
+
+  /// Campos editáveis; o paciente é definido somente na criação.
+  Map<String, Object?> toJson() => {
+    'start_time': startTime.toIso8601String(),
+    'end_time': endTime.toIso8601String(),
+    'type': type.name,
+    'status': status.name,
+    'room': room,
+    'notes': notes,
+  };
+
   Duration get duration => endTime.difference(startTime);
 
   String get timeRange {

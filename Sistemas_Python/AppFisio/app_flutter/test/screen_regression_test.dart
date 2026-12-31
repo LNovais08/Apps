@@ -2,7 +2,6 @@ import 'package:app_flutter/screens/agenda_screen.dart';
 import 'package:app_flutter/screens/home_screen.dart';
 import 'package:app_flutter/screens/new_session_screen.dart';
 import 'package:app_flutter/screens/patient_detail_screen.dart';
-import 'package:app_flutter/screens/pilates_attendance_screen.dart';
 import 'package:app_flutter/screens/pilates_screen.dart' show PilatesScreen;
 import 'package:app_flutter/screens/patients_screen.dart';
 import 'package:app_flutter/models/patient.dart';
@@ -81,7 +80,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Joana Teste'), findsOneWidget);
-    // A última sessão ainda não é persistida, então nenhum paciente a exibe.
+    // Nenhum paciente fictício tem sessão concluída.
     expect(find.text('Sem sessões'), findsNWidgets(3));
     expect(tester.takeException(), isNull);
   });
@@ -157,6 +156,50 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final size in [const Size(390, 844), const Size(900, 900)]) {
+    testWidgets(
+      'patient header keeps name and specialty beside avatar at $size',
+      (tester) async {
+        setTestScreenSize(tester, size);
+        final api = FakePatientApi();
+        api.sessions.clear();
+        const name = 'Paciente Fictício com Nome Bastante Comprido de Teste';
+        const specialty = 'Fisioterapia Ortopédica e Reabilitação';
+        api.patients['1']!['name'] = name;
+        api.patients['1']!['specialty'] = specialty;
+        ApiClient.instance = api.client;
+        final patient = Patient.fromJson(api.patients['1']!);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PatientDetailScreen(
+              patient: patient,
+              onPatientUpdated: (_) {},
+              onPatientArchived: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final header = find.byType(FlexibleSpaceBar);
+        final avatar = tester.getRect(
+          find.descendant(of: header, matching: find.byType(CircleAvatar)),
+        );
+        final nameRect = tester.getRect(
+          find.descendant(of: header, matching: find.text(name)),
+        );
+        final specialtyRect = tester.getRect(
+          find.descendant(of: header, matching: find.text(specialty)),
+        );
+        expect(nameRect.left, greaterThan(avatar.right));
+        expect(specialtyRect.left, nameRect.left);
+        expect(nameRect.top, greaterThanOrEqualTo(avatar.top - 1));
+        expect(specialtyRect.bottom, lessThanOrEqualTo(avatar.bottom + 1));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('upcoming patient sessions open their details', (tester) async {
     setTestScreenSize(tester, const Size(900, 900));
 
@@ -169,7 +212,7 @@ void main() {
     await tester.tap(find.text('Ver Detalhes do Paciente'));
     await tester.pumpAndSettle();
 
-    final upcomingSession = find.text('João Pereira');
+    final upcomingSession = find.byType(SessionCard);
     await tester.ensureVisible(upcomingSession);
     await tester.tap(upcomingSession);
     await tester.pumpAndSettle();
@@ -195,7 +238,16 @@ void main() {
     expect(find.text('Editar Sessão'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).first, 'Sala 4');
     final saveChanges = find.text('Salvar Alterações');
-    await tester.ensureVisible(saveChanges);
+    await tester.scrollUntilVisible(
+      saveChanges,
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(NewSessionScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.tap(saveChanges);
     await tester.pumpAndSettle();
 
@@ -213,10 +265,19 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Duplicar'));
     await tester.pumpAndSettle();
     expect(find.text('Nova Sessão'), findsOneWidget);
-    expect(find.text('João Pereira'), findsOneWidget);
+    expect(find.text('Ana Silva'), findsOneWidget);
     expect(find.text('Tratamento'), findsOneWidget);
     final saveSession = find.text('Salvar Sessão');
-    await tester.ensureVisible(saveSession);
+    await tester.scrollUntilVisible(
+      saveSession,
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(NewSessionScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.tap(saveSession);
     await tester.pumpAndSettle();
 
@@ -224,7 +285,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('deleting a patient requires confirmation', (tester) async {
+  testWidgets('archiving a patient requires confirmation', (tester) async {
     setTestScreenSize(tester, const Size(900, 900));
 
     await tester.pumpWidget(
@@ -238,18 +299,18 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Excluir paciente'));
+    await tester.tap(find.text('Arquivar paciente'));
     await tester.pumpAndSettle();
-    expect(find.text('Excluir paciente?'), findsOneWidget);
+    expect(find.text('Arquivar paciente?'), findsOneWidget);
     await tester.tap(find.text('Cancelar'));
     await tester.pumpAndSettle();
     expect(find.byType(PatientDetailScreen), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Excluir paciente'));
+    await tester.tap(find.text('Arquivar paciente'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Arquivar'));
     await tester.pumpAndSettle();
 
     expect(find.byType(PatientDetailScreen), findsNothing);
@@ -344,7 +405,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('starting from patient details shows an elapsed-time timer', (
+  testWidgets('patient details show the timer for an in-progress session', (
     tester,
   ) async {
     setTestScreenSize(tester, const Size(900, 900));
@@ -355,16 +416,26 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ana Silva'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ver Detalhes do Paciente'));
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Iniciar Sessão'));
     await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Iniciar Sessão'));
-    await tester.pumpAndSettle();
-    expect(find.text('Iniciar Sessão'), findsNWidgets(2));
-
     await tester.drag(find.byType(ListView), const Offset(0, -1000));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ElevatedButton, 'Iniciar Sessão'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Ana Silva'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ver Detalhes do Paciente'));
+    await tester.pumpAndSettle();
+    expect(find.text('Iniciar Sessão'), findsNothing);
+    expect(find.text('Nova Sessão'), findsOneWidget);
+    expect(
+      find.widgetWithText(FloatingActionButton, 'Nova Sessão'),
+      findsOneWidget,
+    );
+    final inProgress = find.byType(SessionCard).first;
+    await tester.ensureVisible(inProgress);
+    await tester.tap(inProgress);
     await tester.pumpAndSettle();
 
     expect(find.text('Detalhes da Sessão'), findsOneWidget);
@@ -376,58 +447,6 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Tempo decorrido'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('attendance registration is added to recent records', (
-    tester,
-  ) async {
-    setTestScreenSize(tester, const Size(390, 844));
-
-    await tester.pumpWidget(const MaterialApp(home: PilatesScreen()));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-
-    await tester.tap(find.text('Frequência').last);
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Registrar'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField), 'Beatriz Teste');
-    await tester.tap(find.text('Salvar'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Beatriz Teste'), findsOneWidget);
-    expect(find.text('1/1'), findsOneWidget);
-    expect(find.text('100% presença'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-
-    final participant = find.text('Beatriz Teste');
-    await tester.ensureVisible(participant);
-    await tester.tap(participant);
-    await tester.pumpAndSettle();
-
-    final details = find.byType(AlertDialog);
-    expect(
-      find.descendant(
-        of: details,
-        matching: find.text('Detalhes da frequência'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: details, matching: find.text('Beatriz Teste')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: details, matching: find.text('1/1 (100%)')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: details, matching: find.textContaining('Presente •')),
-      findsOneWidget,
-    );
     expect(tester.takeException(), isNull);
   });
 
@@ -443,14 +462,23 @@ void main() {
 
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'Pilates Clínico');
-    await tester.enterText(fields.at(1), 'Seg/Qua • 08:00 - 09:00');
-    await tester.enterText(fields.at(2), 'Dra. Teste');
-    await tester.enterText(fields.at(3), '10');
+    await tester.tap(find.text('Selecionar dias'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Seg'));
+    await tester.tap(find.text('Qua'));
+    await tester.tap(find.text('Confirmar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Selecionar horário').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.enterText(fields.at(1), 'Dra. Teste');
+    await tester.enterText(fields.at(2), '10');
     await tester.tap(find.text('Criar turma'));
     await tester.pumpAndSettle();
 
     expect(find.text('Pilates Clínico'), findsOneWidget);
-    expect(find.text('0/10 vagas'), findsOneWidget);
+    expect(find.text('10 vagas • Disponível'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     final newClass = find.text('Pilates Clínico');
@@ -464,21 +492,188 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(
-        of: details,
-        matching: find.text('Seg/Qua • 08:00 - 09:00'),
-      ),
+      find.descendant(of: details, matching: find.text('Seg/Qua • 08:00')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: details, matching: find.text('0/10 vagas')),
-      findsOneWidget,
+      find.descendant(of: details, matching: find.text('10')),
+      findsNWidgets(2),
     );
     expect(
       find.descendant(of: details, matching: find.text('Ativa')),
       findsOneWidget,
     );
+    await tester.tap(find.text('Editar'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'Turma Alterada');
+    await tester.tap(find.text('Salvar alterações'));
+    await tester.pumpAndSettle();
+    expect(find.text('Turma Alterada'), findsOneWidget);
+    await tester.tap(find.text('Turma Alterada'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Arquivar'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('0 participante(s) vinculado(s)'),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Arquivar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Turma Alterada'), findsNothing);
+    await tester.tap(find.text('Arquivadas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Turma Alterada'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restaurar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nenhuma turma arquivada.'), findsOneWidget);
+    await tester.tap(find.text('Ativas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Turma Alterada'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  for (final size in [
+    const Size(320, 700),
+    const Size(390, 844),
+    const Size(900, 900),
+  ]) {
+    testWidgets('class details show values and actions at $size', (
+      tester,
+    ) async {
+      setTestScreenSize(tester, size);
+      final api = FakePatientApi();
+      api.classes['g1'] = {
+        'id': 'g1',
+        'name': 'Turma Teste',
+        'schedule': 'Seg/Qua/Sex • 20:00 - 21:00',
+        'instructor': 'Instrutora Teste',
+        'capacity': 5,
+        'color': 0xFF6A4A9C,
+        'archived': false,
+        'participant_count': 1,
+        'waiting_count': 2,
+      };
+      ApiClient.instance = api.client;
+      await tester.pumpWidget(const MaterialApp(home: PilatesScreen()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Turma Teste'));
+      await tester.pumpAndSettle();
+
+      final details = find.byType(AlertDialog);
+      for (final text in [
+        'DETALHES DA TURMA',
+        'Instrutora Teste',
+        'Seg/Qua/Sex • 20:00 - 21:00',
+        'Participantes vinculados',
+        'Vagas disponíveis',
+        'Lista de espera',
+        '4',
+        '2',
+        'Ativa',
+        'Fechar',
+        'Arquivar',
+        'Editar',
+        'Inscrições',
+      ]) {
+        expect(
+          find.descendant(of: details, matching: find.text(text)),
+          findsOneWidget,
+        );
+      }
+      final dialogRect = tester.getRect(details);
+      for (final label in ['Fechar', 'Arquivar', 'Editar', 'Inscrições']) {
+        final button = find.ancestor(
+          of: find.descendant(of: details, matching: find.text(label)),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is ButtonStyleButton,
+          ),
+        );
+        final rect = tester.getRect(button);
+        expect(rect.height, greaterThanOrEqualTo(48));
+        expect(rect.left, greaterThanOrEqualTo(dialogRect.left));
+        expect(rect.right, lessThanOrEqualTo(dialogRect.right));
+        expect(rect.bottom, lessThanOrEqualTo(dialogRect.bottom));
+      }
+      final labelLeft = tester
+          .getTopLeft(
+            find.descendant(of: details, matching: find.text('Instrutor')),
+          )
+          .dx;
+      final nextLabelLeft = tester
+          .getTopLeft(
+            find.descendant(of: details, matching: find.text('Horário')),
+          )
+          .dx;
+      expect(labelLeft, nextLabelLeft);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final schedule in ['Seg/Qua 14h', 'Conforme combinado']) {
+    testWidgets('class preserves or converts legacy schedule $schedule', (
+      tester,
+    ) async {
+      setTestScreenSize(tester, const Size(900, 900));
+      final api = FakePatientApi();
+      api.classes['g1'] = {
+        'id': 'g1',
+        'name': 'Turma Teste',
+        'schedule': schedule,
+        'instructor': 'Instrutora',
+        'capacity': 5,
+        'color': 0xFF6A4A9C,
+        'archived': false,
+        'participant_count': 0,
+        'waiting_count': 0,
+      };
+      ApiClient.instance = api.client;
+      await tester.pumpWidget(const MaterialApp(home: PilatesScreen()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Turma Teste'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Editar'));
+      await tester.pumpAndSettle();
+      if (schedule == 'Seg/Qua 14h') {
+        expect(find.text('Seg/Qua'), findsOneWidget);
+        expect(find.text('14:00'), findsOneWidget);
+      } else {
+        expect(
+          find.textContaining('Horário anterior: Conforme combinado'),
+          findsOneWidget,
+        );
+      }
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'Turma Alterada',
+      );
+      await tester.tap(find.text('Salvar alterações'));
+      await tester.pumpAndSettle();
+      expect(
+        api.classes['g1']!['schedule'],
+        schedule == 'Seg/Qua 14h' ? 'Seg/Qua • 14:00' : schedule,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Pilates classes show API errors instead of demo classes', (
+    tester,
+  ) async {
+    setTestScreenSize(tester, const Size(390, 844));
+    final api = FakePatientApi()..offline = true;
+    ApiClient.instance = api.client;
+    await tester.pumpWidget(const MaterialApp(home: PilatesScreen()));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Não foi possível conectar à API'),
+      findsOneWidget,
+    );
+    expect(find.text('Pilates Solo Iniciante'), findsNothing);
+    api.offline = false;
+    await tester.tap(find.text('Tentar novamente'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nenhuma turma cadastrada.'), findsOneWidget);
   });
 
   testWidgets('home-created sessions are added to the agenda', (tester) async {
@@ -491,16 +686,25 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Selecionar paciente'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Fernanda Costa').last);
+    await tester.tap(find.text('Carlos Santos').last);
     await tester.pumpAndSettle();
 
     final saveButton = find.text('Salvar Sessão');
-    await tester.ensureVisible(saveButton);
+    await tester.scrollUntilVisible(
+      saveButton,
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(NewSessionScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(saveButton);
     await tester.pumpAndSettle();
 
-    expect(find.byType(SessionCard), findsNWidgets(6));
+    expect(find.byType(SessionCard), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
 
@@ -512,74 +716,44 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: AgendaScreen()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Ana Silva'), findsOneWidget);
+    expect(find.text('Carlos Santos'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'attendance filters can be changed and search hides non-matches',
-    (tester) async {
-      setTestScreenSize(tester, const Size(390, 844));
+  for (final size in [const Size(390, 844), const Size(900, 900)]) {
+    testWidgets('agenda updates month and year at $size', (tester) async {
+      setTestScreenSize(tester, size);
+      ApiClient.instance = FakePatientApi(seeded: false).client;
+      final key = GlobalKey<AgendaScreenState>();
+      await tester.pumpWidget(MaterialApp(home: AgendaScreen(key: key)));
+      await tester.pumpAndSettle();
 
-      await tester.pumpWidget(
-        const MaterialApp(home: PilatesAttendanceScreen()),
+      final date = DateTime(2026, 12, 31, 10);
+      key.currentState!.addSession(
+        Session(
+          id: 'test',
+          patient: const Patient(
+            id: 'test',
+            name: 'Paciente Teste',
+            specialty: 'Fisioterapia',
+            avatarColor: Color(0xFF6A4A9C),
+          ),
+          startTime: date,
+          endTime: date.add(const Duration(hours: 1)),
+          type: SessionType.treatment,
+          status: SessionStatus.scheduled,
+          room: '',
+        ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('dezembro de 2026'), findsOneWidget);
 
-      expect(find.text('Ana Paula Ferreira'), findsOneWidget);
-
-      final classFilter = find.byType(DropdownButtonFormField<String>).first;
-      await tester.tap(classFilter);
+      await tester.ensureVisible(find.text('1'));
+      await tester.tap(find.text('1'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Pilates Solo Iniciante').last);
-      await tester.pumpAndSettle();
-
-      await tester.tap(classFilter);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Pilates Gestante').last);
-      await tester.pumpAndSettle();
-
-      expect(find.text('Mariana Santos'), findsOneWidget);
-      expect(find.text('Camila Oliveira'), findsOneWidget);
-
-      await tester.enterText(find.byType(TextFormField).last, 'Mariana');
-      await tester.pumpAndSettle();
-
-      expect(find.text('Mariana Santos'), findsOneWidget);
-      expect(find.text('Camila Oliveira'), findsNothing);
+      expect(find.text('janeiro de 2027'), findsOneWidget);
+      expect(find.textContaining('1 de janeiro de 2027'), findsOneWidget);
       expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets('attendance menu records the selected status', (tester) async {
-    setTestScreenSize(tester, const Size(390, 844));
-
-    await tester.pumpWidget(const MaterialApp(home: PilatesAttendanceScreen()));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Não registrado'), findsNWidgets(10));
-    final attendanceMenu = find.byType(PopupMenuButton<AttendanceStatus>).first;
-    await tester.ensureVisible(attendanceMenu);
-    await tester.pumpAndSettle();
-    await tester.tap(attendanceMenu);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Presente').last);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Presente'), findsOneWidget);
-    expect(find.text('Não registrado'), findsNWidgets(9));
-  });
-
-  testWidgets('tablet attendance menu opens class selection', (tester) async {
-    setTestScreenSize(tester, const Size(1100, 900));
-
-    await tester.pumpWidget(const MaterialApp(home: PilatesAttendanceScreen()));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byType(TabletMenuItem).first);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Selecionar turma'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+    });
+  }
 }
