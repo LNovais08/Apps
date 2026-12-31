@@ -36,6 +36,26 @@ Defina `APPFISIO_DATABASE_PATH` para escolher outro caminho.
 As senhas sao armazenadas como hashes PBKDF2 com salt individual. A API ainda
 nao implementa envio de e-mail para recuperacao de senha.
 
+Cadastro e login (por senha ou Google) devolvem um token no cabeçalho
+`X-Session-Token`. Ele expira em 8 horas, o banco guarda somente o hash e o app
+o mantém apenas em memória: ao recarregar ou fechar o app é preciso entrar de
+novo.
+
+- `POST /auth/logout`: revoga o token enviado.
+
+## Pacientes
+
+Todas as rotas exigem `Authorization: Bearer <token>`, e cada profissional só
+acessa os próprios pacientes (os demais retornam `404`).
+
+- `GET /patients`: lista resumida, sem endereço nem anamnese.
+- `GET /patients/{id}`: ficha completa.
+- `POST /patients`: cadastra. Repetir o mesmo `client_request_id` atualiza o
+  registro criado em vez de duplicar (`200` em vez de `201`).
+- `PATCH /patients/{id}`: altera somente os campos enviados; `null` limpa um
+  campo opcional.
+- `DELETE /patients/{id}`: exclui (`204`).
+
 ## Conectar o Flutter
 
 O Flutter usa `127.0.0.1:8000` no desktop/web e `10.0.2.2:8000` no emulador

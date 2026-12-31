@@ -1,7 +1,11 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:app_flutter/models/patient.dart';
 import 'package:app_flutter/screens/new_session_screen.dart';
 import 'package:app_flutter/screens/patient_detail_screen.dart';
+import 'package:app_flutter/services/api_client.dart';
+import 'package:app_flutter/widgets/form_submission.dart';
 import 'package:app_flutter/widgets/patient_card.dart';
 import 'package:app_flutter/widgets/custom_text_field.dart';
 import 'package:app_flutter/utils/validators.dart';
@@ -23,88 +27,21 @@ class _PatientsScreenState extends State<PatientsScreen> {
   String _searchQuery = '';
   String _selectedFilter = 'Todos';
 
-  final List<Patient> _allPatients = [
-    Patient(
-      id: '1',
-      name: 'Ana Silva',
-      specialty: 'Fisioterapia Ortopédica',
-      lastSession: DateTime.now().subtract(const Duration(days: 2)),
-      avatarColor: const Color(0xFF6A4A9C),
-      phone: '(11) 99999-1111',
-      email: 'ana.silva@email.com',
-      birthDate: DateTime(1985, 5, 15),
-    ),
-    Patient(
-      id: '2',
-      name: 'Carlos Santos',
-      specialty: 'Fisioterapia Neurológica',
-      lastSession: DateTime.now().subtract(const Duration(days: 5)),
-      avatarColor: const Color(0xFF4A9C6A),
-      phone: '(11) 99999-2222',
-      email: 'carlos.santos@email.com',
-      birthDate: DateTime(1978, 11, 22),
-    ),
-    Patient(
-      id: '3',
-      name: 'Maria Oliveira',
-      specialty: 'Fisioterapia Respiratória',
-      lastSession: DateTime.now().subtract(const Duration(days: 1)),
-      avatarColor: const Color(0xFF9C6A4A),
-      phone: '(11) 99999-3333',
-      email: 'maria.oliveira@email.com',
-      birthDate: DateTime(1992, 3, 8),
-    ),
-    Patient(
-      id: '4',
-      name: 'João Pereira',
-      specialty: 'Fisioterapia Esportiva',
-      lastSession: DateTime.now().subtract(const Duration(days: 10)),
-      avatarColor: const Color(0xFF4A6A9C),
-      phone: '(11) 99999-4444',
-      email: 'joao.pereira@email.com',
-      birthDate: DateTime(1990, 7, 30),
-    ),
-    Patient(
-      id: '5',
-      name: 'Fernanda Costa',
-      specialty: 'Fisioterapia Pélvica',
-      lastSession: DateTime.now().subtract(const Duration(days: 3)),
-      avatarColor: const Color(0xFF9C4A8A),
-      phone: '(11) 99999-5555',
-      email: 'fernanda.costa@email.com',
-      birthDate: DateTime(1988, 9, 12),
-    ),
-    Patient(
-      id: '6',
-      name: 'Roberto Lima',
-      specialty: 'Fisioterapia Ortopédica',
-      lastSession: DateTime.now().subtract(const Duration(days: 7)),
-      avatarColor: const Color(0xFF6A4A9C),
-      phone: '(11) 99999-6666',
-      email: 'roberto.lima@email.com',
-      birthDate: DateTime(1975, 12, 3),
-    ),
-    Patient(
-      id: '7',
-      name: 'Patrícia Alves',
-      specialty: 'Fisioterapia Neurológica',
-      lastSession: DateTime.now().subtract(const Duration(days: 14)),
-      avatarColor: const Color(0xFF4A9C6A),
-      phone: '(11) 99999-7777',
-      email: 'patricia.alves@email.com',
-      birthDate: DateTime(1995, 1, 18),
-    ),
-    Patient(
-      id: '8',
-      name: 'Ricardo Mendes',
-      specialty: 'Fisioterapia Respiratória',
-      lastSession: DateTime.now().subtract(const Duration(days: 4)),
-      avatarColor: const Color(0xFF9C6A4A),
-      phone: '(11) 99999-8888',
-      email: 'ricardo.mendes@email.com',
-      birthDate: DateTime(1982, 6, 25),
-    ),
+  static const _defaultSpecialties = [
+    'Fisioterapia Esportiva',
+    'Fisioterapia Neurológica',
+    'Fisioterapia Ortopédica',
+    'Fisioterapia Pélvica',
+    'Fisioterapia Respiratória',
   ];
+
+  List<Patient> _allPatients = [];
+  bool _isLoading = true;
+  String? _loadError;
+  String? _openingPatientId;
+  int _loadGeneration = 0;
+
+  ApiClient get _api => ApiClient.instance;
 
   List<Patient> get _filteredPatients {
     var filtered = _allPatients;
@@ -134,75 +71,184 @@ class _PatientsScreenState extends State<PatientsScreen> {
     return ['Todos', ...specialties];
   }
 
+  List<String> _formSpecialties(Patient? patient) => {
+    ..._defaultSpecialties,
+    ..._allPatients.map((p) => p.specialty),
+    if (patient != null) patient.specialty,
+  }.toList()..sort();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPatients();
+  }
+
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _showAddPatientSheet() async {
-    final patient = await showModalBottomSheet<Patient>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => _AddPatientBottomSheet(
-        specialties: _specialties.where((item) => item != 'Todos').toList(),
-      ),
-    );
-    if (patient == null || !mounted) return;
-
+  Future<void> _loadPatients() async {
+    final generation = ++_loadGeneration;
     setState(() {
-      _allPatients.insert(0, patient);
-      _selectedFilter = 'Todos';
-      _searchQuery = '';
-      _searchController.clear();
+      _isLoading = true;
+      _loadError = null;
     });
+    try {
+      final patients = await _api.listPatients();
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _allPatients = patients;
+        _isLoading = false;
+        _resetMissingFilter();
+      });
+    } on SessionExpiredException {
+      if (mounted) returnToLogin(context);
+    } on ApiException catch (error) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = error.message;
+      });
+    }
   }
 
-  Future<void> _editPatient(Patient patient) async {
-    final updatedPatient = await showModalBottomSheet<Patient>(
+  void _resetMissingFilter() {
+    if (!_specialties.contains(_selectedFilter)) _selectedFilter = 'Todos';
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _showPatientForm([Patient? patient]) async {
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => _AddPatientBottomSheet(
-        specialties: _specialties.where((item) => item != 'Todos').toList(),
+        specialties: _formSpecialties(patient),
         patient: patient,
+        onSave: (draft, requestId) => patient == null
+            ? _createPatient(draft, requestId)
+            : _saveChanges(patient, draft),
       ),
     );
-    if (updatedPatient == null || !mounted) return;
+  }
 
-    final index = _allPatients.indexWhere((item) => item.id == patient.id);
-    if (index == -1) {
-      throw StateError('Paciente não encontrado para edição.');
-    }
+  Future<void> _createPatient(Patient draft, String requestId) async {
+    final created = await _api.createPatient(draft, requestId: requestId);
+    if (!mounted) return;
+    _searchController.clear();
+    _searchQuery = '';
+    _selectedFilter = 'Todos';
+    _updatePatient(created);
+    _showMessage('Paciente cadastrado com sucesso.');
+  }
 
-    setState(() => _allPatients[index] = updatedPatient);
+  Future<void> _saveChanges(Patient original, Patient draft) async {
+    final changes = draft.changesFrom(original);
+    if (changes.isEmpty) return;
+    final updated = await _api.updatePatient(original.id, changes);
+    if (!mounted) return;
+    _updatePatient(updated);
+    _showMessage('Paciente atualizado com sucesso.');
   }
 
   void _updatePatient(Patient updatedPatient) {
+    if (!mounted) return;
     final index = _allPatients.indexWhere(
       (patient) => patient.id == updatedPatient.id,
     );
-    if (index == -1) {
-      throw StateError('Paciente não encontrado para atualização.');
-    }
-
-    setState(() => _allPatients[index] = updatedPatient);
+    setState(() {
+      if (index == -1) {
+        _allPatients.insert(0, updatedPatient);
+      } else {
+        _allPatients[index] = updatedPatient;
+      }
+      _resetMissingFilter();
+    });
+    _loadPatients();
   }
 
   void _deletePatient(Patient patient) {
-    final index = _allPatients.indexWhere((item) => item.id == patient.id);
-    if (index == -1) {
-      throw StateError('Paciente não encontrado para exclusão.');
-    }
-
+    if (!mounted) return;
     setState(() {
-      _allPatients.removeAt(index);
+      _allPatients.removeWhere((item) => item.id == patient.id);
       _selectedFilter = 'Todos';
       _searchQuery = '';
       _searchController.clear();
     });
+    _showMessage('Paciente excluído com sucesso.');
+    _loadPatients();
   }
+
+  Future<void> _openPatient(Patient patient) async {
+    if (_openingPatientId != null) return;
+    setState(() => _openingPatientId = patient.id);
+    try {
+      final fullRecord = await _api.getPatient(patient.id);
+      if (!mounted) return;
+      setState(() => _openingPatientId = null);
+      await _showPatientBottomSheet(context, fullRecord);
+    } on SessionExpiredException {
+      if (mounted) returnToLogin(context);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _openingPatientId = null);
+      _showMessage(error.message);
+      if (error.statusCode == 404) await _loadPatients();
+    }
+  }
+
+  Widget _buildPatientList() {
+    if (_allPatients.isEmpty) {
+      if (_isLoading) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (_loadError != null) {
+        return Center(child: _buildLoadError());
+      }
+    }
+    if (_filteredPatients.isEmpty) {
+      return _EmptyPatientsState(
+        hasSearch: _searchQuery.isNotEmpty,
+        onClearSearch: () {
+          _searchController.clear();
+          setState(() => _searchQuery = '');
+        },
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: _filteredPatients.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        final patient = _filteredPatients[index];
+        return PatientCard(
+          patient: patient,
+          onTap: () => _openPatient(patient),
+        );
+      },
+    );
+  }
+
+  Widget _buildLoadError() => Padding(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(_loadError!, textAlign: TextAlign.center),
+        TextButton.icon(
+          onPressed: _loadPatients,
+          icon: const Icon(Icons.refresh),
+          label: const Text('Tentar novamente'),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -233,7 +279,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
                       IconButton(
                         icon: Icon(Icons.add, color: primaryColor, size: 28),
                         tooltip: 'Novo paciente',
-                        onPressed: _showAddPatientSheet,
+                        onPressed: _showPatientForm,
                       ),
                     ],
                   ),
@@ -315,30 +361,12 @@ class _PatientsScreenState extends State<PatientsScreen> {
             ),
 
             // Lista de pacientes
-            Expanded(
-              child: _filteredPatients.isEmpty
-                  ? _EmptyPatientsState(
-                      hasSearch: _searchQuery.isNotEmpty,
-                      onClearSearch: () {
-                        _searchController.clear();
-                        setState(() => _searchQuery = '');
-                      },
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: _filteredPatients.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
-                      itemBuilder: (context, index) {
-                        final patient = _filteredPatients[index];
-                        return PatientCard(
-                          patient: patient,
-                          onTap: () async {
-                            await _showPatientBottomSheet(context, patient);
-                          },
-                        );
-                      },
-                    ),
-            ),
+            if (_openingPatientId != null ||
+                (_isLoading && _allPatients.isNotEmpty))
+              const LinearProgressIndicator(minHeight: 2),
+            if (_loadError != null && _allPatients.isNotEmpty)
+              _buildLoadError(),
+            Expanded(child: _buildPatientList()),
           ],
         ),
       ),
@@ -577,7 +605,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
 
     if (!mounted) return;
     if (action == _PatientSheetAction.edit) {
-      await _editPatient(patient);
+      await _showPatientForm(patient);
     } else if (action == _PatientSheetAction.startSession) {
       await _startPatientSession(patient);
     }
@@ -729,18 +757,32 @@ class _EmptyPatientsState extends StatelessWidget {
 class _AddPatientBottomSheet extends StatefulWidget {
   final List<String> specialties;
   final Patient? patient;
+  final Future<void> Function(Patient draft, String requestId) onSave;
 
-  const _AddPatientBottomSheet({required this.specialties, this.patient});
+  const _AddPatientBottomSheet({
+    required this.specialties,
+    required this.onSave,
+    this.patient,
+  });
 
   @override
   State<_AddPatientBottomSheet> createState() => _AddPatientBottomSheetState();
 }
 
-class _AddPatientBottomSheetState extends State<_AddPatientBottomSheet> {
+class _AddPatientBottomSheetState extends State<_AddPatientBottomSheet>
+    with FormSubmission {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
+  // Um por formulário: reenviar após uma falha não duplica o cadastro.
+  final String _requestId = () {
+    final random = Random.secure();
+    return List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+  }();
   late String _selectedSpecialty;
   DateTime? _birthDate;
 
@@ -865,14 +907,17 @@ class _AddPatientBottomSheetState extends State<_AddPatientBottomSheet> {
                   onPressed: () => setState(() => _birthDate = null),
                   child: const Text('Remover data de nascimento'),
                 ),
+              buildSaveError(context),
               const SizedBox(height: 24),
               ElevatedButton.icon(
-                onPressed: _savePatient,
-                icon: Icon(
-                  widget.patient == null
-                      ? Icons.person_add_alt_1
-                      : Icons.save_outlined,
-                ),
+                onPressed: isSaving ? null : _savePatient,
+                icon: isSaving
+                    ? savingIndicator
+                    : Icon(
+                        widget.patient == null
+                            ? Icons.person_add_alt_1
+                            : Icons.save_outlined,
+                      ),
                 label: Text(
                   widget.patient == null
                       ? 'Salvar paciente'
@@ -908,24 +953,20 @@ class _AddPatientBottomSheetState extends State<_AddPatientBottomSheet> {
     final email = _emailController.text.trim();
     final phone = _phoneController.text.trim();
     final existingPatient = widget.patient;
-    Navigator.of(context).pop(
-      Patient(
-        id:
-            existingPatient?.id ??
-            DateTime.now().microsecondsSinceEpoch.toString(),
-        name: _nameController.text.trim(),
-        specialty: _selectedSpecialty,
-        lastSession: existingPatient?.lastSession,
-        avatarColor:
-            existingPatient?.avatarColor ??
-            Theme.of(context).colorScheme.primary,
-        phone: phone.isEmpty ? null : phone,
-        email: email.isEmpty ? null : email,
-        birthDate: _birthDate,
-        address: existingPatient?.address,
-        notes: existingPatient?.notes,
-      ),
+    final draft = Patient(
+      id: existingPatient?.id ?? '',
+      name: _nameController.text.trim(),
+      specialty: _selectedSpecialty,
+      lastSession: existingPatient?.lastSession,
+      avatarColor:
+          existingPatient?.avatarColor ?? Theme.of(context).colorScheme.primary,
+      phone: phone.isEmpty ? null : phone,
+      email: email.isEmpty ? null : email,
+      birthDate: _birthDate,
+      address: existingPatient?.address,
+      notes: existingPatient?.notes,
     );
+    submit(() => widget.onSave(draft, _requestId));
   }
 
   String _formatDate(DateTime date) =>

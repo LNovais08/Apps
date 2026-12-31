@@ -7,11 +7,14 @@ import 'package:share_plus/share_plus.dart';
 import 'package:app_flutter/models/patient.dart';
 import 'package:app_flutter/models/session.dart';
 import 'package:app_flutter/screens/new_session_screen.dart';
+import 'package:app_flutter/services/api_client.dart';
+import 'package:app_flutter/widgets/form_submission.dart';
 import 'package:app_flutter/widgets/session_card.dart';
 import 'package:app_flutter/utils/patient_record_document.dart';
 import 'package:app_flutter/utils/validators.dart';
 
 enum _SessionDetailAction { edit, duplicate }
+
 enum _PatientMoreAction { edit, delete, share, print }
 
 class PatientDetailScreen extends StatefulWidget {
@@ -34,6 +37,15 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   late Patient _patient;
+  bool _isLoading = true;
+  bool _isDeleting = false;
+  String? _loadError;
+
+  ApiClient get _api => ApiClient.instance;
+
+  // Alterações e exportações exigem a ficha atual do servidor.
+  bool get _canChangeRecord =>
+      !_isLoading && !_isDeleting && _loadError == null;
 
   // Mock sessions for this patient
   final List<Session> _sessions = [
@@ -115,6 +127,30 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
     _patient = widget.patient;
+    _loadPatient();
+  }
+
+  Future<void> _loadPatient() async {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      final patient = await _api.getPatient(widget.patient.id);
+      if (!mounted) return;
+      setState(() {
+        _patient = patient;
+        _isLoading = false;
+      });
+    } on SessionExpiredException {
+      if (mounted) returnToLogin(context);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = error.message;
+      });
+    }
   }
 
   @override
@@ -149,13 +185,13 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                 IconButton(
                   icon: Icon(Icons.edit, color: primaryColor),
                   tooltip: 'Editar paciente',
-                  onPressed: _editPatient,
+                  onPressed: _canChangeRecord ? _editPatient : null,
                 ),
                 IconButton(
                   icon: Icon(Icons.more_vert, color: primaryColor),
-                  onPressed: () {
-                    _showMoreOptions(context);
-                  },
+                  onPressed: _canChangeRecord
+                      ? () => _showMoreOptions(context)
+                      : null,
                 ),
               ],
               flexibleSpace: FlexibleSpaceBar(
@@ -287,6 +323,19 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (_isLoading || _isDeleting) ...[
+            const LinearProgressIndicator(),
+            const SizedBox(height: 12),
+          ],
+          if (_loadError != null) ...[
+            Text(_loadError!),
+            TextButton.icon(
+              onPressed: _loadPatient,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Tentar novamente'),
+            ),
+            const SizedBox(height: 12),
+          ],
           _SectionHeader(title: 'Dados Pessoais', icon: Icons.person_outline),
           const SizedBox(height: 12),
           _InfoCard(child: _buildPatientInfoRows(context)),
@@ -316,7 +365,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                 ),
                 const SizedBox(height: 16),
                 TextButton.icon(
-                  onPressed: _editAnamnesis,
+                  onPressed: _canChangeRecord ? _editAnamnesis : null,
                   icon: Icon(Icons.edit, size: 18, color: primaryColor),
                   label: Text(
                     'Editar anamnese',
@@ -893,27 +942,35 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
   }
 
   Future<void> _editAnamnesis() async {
-    final notes = await showDialog<String>(
+    await showDialog<void>(
       context: context,
-      builder: (_) =>
-          _AnamnesisEditorDialog(initialNotes: _patient.notes ?? ''),
+      builder: (_) => _AnamnesisEditorDialog(
+        initialNotes: _patient.notes ?? '',
+        onSave: (notes) =>
+            _saveChanges({'notes': notes.isEmpty ? null : notes}),
+      ),
     );
-    if (notes == null || !mounted) return;
-
-    final updatedPatient = _patient.copyWith(notes: notes);
-    setState(() => _patient = updatedPatient);
-    widget.onPatientUpdated(updatedPatient);
   }
 
   Future<void> _editPatient() async {
-    final updatedPatient = await showDialog<Patient>(
+    await showDialog<void>(
       context: context,
-      builder: (_) => _EditPatientDialog(patient: _patient),
+      builder: (_) => _EditPatientDialog(
+        patient: _patient,
+        onSave: (draft) => _saveChanges(draft.changesFrom(_patient)),
+      ),
     );
-    if (updatedPatient == null || !mounted) return;
+  }
 
-    setState(() => _patient = updatedPatient);
+  Future<void> _saveChanges(Map<String, Object?> changes) async {
+    if (changes.isEmpty) return;
+    final updatedPatient = await _api.updatePatient(_patient.id, changes);
     widget.onPatientUpdated(updatedPatient);
+    if (!mounted) return;
+    setState(() => _patient = updatedPatient);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Prontuário atualizado com sucesso.')),
+    );
   }
 
   void _openNewSession(BuildContext context) {
@@ -965,8 +1022,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
             ListTile(
               leading: Icon(Icons.edit, color: primaryColor),
               title: const Text('Editar paciente'),
-              onTap: () =>
-                  Navigator.pop(context, _PatientMoreAction.edit),
+              onTap: () => Navigator.pop(context, _PatientMoreAction.edit),
             ),
             ListTile(
               leading: Icon(Icons.delete_outline, color: Colors.red),
@@ -974,8 +1030,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
                 'Excluir paciente',
                 style: TextStyle(color: Colors.red),
               ),
-              onTap: () =>
-                  Navigator.pop(context, _PatientMoreAction.delete),
+              onTap: () => Navigator.pop(context, _PatientMoreAction.delete),
             ),
             ListTile(
               leading: Icon(Icons.share, color: primaryColor),
@@ -1018,10 +1073,12 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
         const SnackBar(content: Text('Prontuário enviado para impressão.')),
       );
     } on Exception catch (error) {
-      debugPrint('Não foi possível imprimir o prontuário: $error');
+      debugPrint('Falha ao imprimir o prontuário: ${error.runtimeType}');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível imprimir o prontuário.')),
+        const SnackBar(
+          content: Text('Não foi possível imprimir o prontuário.'),
+        ),
       );
     }
   }
@@ -1043,7 +1100,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
         ),
       );
     } on Exception catch (error) {
-      debugPrint('Não foi possível compartilhar o prontuário: $error');
+      debugPrint('Falha ao compartilhar o prontuário: ${error.runtimeType}');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1077,8 +1134,21 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
     );
     if (shouldDelete != true || !mounted) return;
 
-    widget.onPatientDeleted(_patient);
-    Navigator.of(context).pop();
+    setState(() => _isDeleting = true);
+    try {
+      await _api.deletePatient(_patient.id);
+      widget.onPatientDeleted(_patient);
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+        Navigator.of(context).pop();
+      }
+    } on SessionExpiredException {
+      if (mounted) returnToLogin(context);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _isDeleting = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    }
   }
 }
 
@@ -1147,14 +1217,19 @@ class _SessionElapsedTimerState extends State<_SessionElapsedTimer> {
 
 class _AnamnesisEditorDialog extends StatefulWidget {
   final String initialNotes;
+  final Future<void> Function(String notes) onSave;
 
-  const _AnamnesisEditorDialog({required this.initialNotes});
+  const _AnamnesisEditorDialog({
+    required this.initialNotes,
+    required this.onSave,
+  });
 
   @override
   State<_AnamnesisEditorDialog> createState() => _AnamnesisEditorDialogState();
 }
 
-class _AnamnesisEditorDialogState extends State<_AnamnesisEditorDialog> {
+class _AnamnesisEditorDialogState extends State<_AnamnesisEditorDialog>
+    with FormSubmission {
   late final TextEditingController _notesController;
 
   @override
@@ -1175,18 +1250,27 @@ class _AnamnesisEditorDialogState extends State<_AnamnesisEditorDialog> {
       title: const Text('Editar anamnese'),
       content: SizedBox(
         width: 440,
-        child: TextField(
-          controller: _notesController,
-          autofocus: true,
-          minLines: 5,
-          maxLines: 10,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(
-            labelText: 'Histórico clínico',
-            hintText: 'Registre sintomas, histórico e observações relevantes.',
-            alignLabelWithHint: true,
-            border: OutlineInputBorder(),
-          ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: TextField(
+                controller: _notesController,
+                autofocus: true,
+                minLines: 5,
+                maxLines: 10,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'Histórico clínico',
+                  hintText:
+                      'Registre sintomas, histórico e observações relevantes.',
+                  alignLabelWithHint: true,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+            buildSaveError(context),
+          ],
         ),
       ),
       actions: [
@@ -1195,8 +1279,10 @@ class _AnamnesisEditorDialogState extends State<_AnamnesisEditorDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(context, _notesController.text.trim()),
-          child: const Text('Salvar anamnese'),
+          onPressed: isSaving
+              ? null
+              : () => submit(() => widget.onSave(_notesController.text.trim())),
+          child: isSaving ? savingIndicator : const Text('Salvar anamnese'),
         ),
       ],
     );
@@ -1205,14 +1291,16 @@ class _AnamnesisEditorDialogState extends State<_AnamnesisEditorDialog> {
 
 class _EditPatientDialog extends StatefulWidget {
   final Patient patient;
+  final Future<void> Function(Patient draft) onSave;
 
-  const _EditPatientDialog({required this.patient});
+  const _EditPatientDialog({required this.patient, required this.onSave});
 
   @override
   State<_EditPatientDialog> createState() => _EditPatientDialogState();
 }
 
-class _EditPatientDialogState extends State<_EditPatientDialog> {
+class _EditPatientDialogState extends State<_EditPatientDialog>
+    with FormSubmission {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
   late final TextEditingController _specialtyController;
@@ -1290,6 +1378,7 @@ class _EditPatientDialogState extends State<_EditPatientDialog> {
                     return 'E-mail inválido';
                   },
                 ),
+                buildSaveError(context),
               ],
             ),
           ),
@@ -1301,8 +1390,8 @@ class _EditPatientDialogState extends State<_EditPatientDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: _savePatient,
-          child: const Text('Salvar alterações'),
+          onPressed: isSaving ? null : _savePatient,
+          child: isSaving ? savingIndicator : const Text('Salvar alterações'),
         ),
       ],
     );
@@ -1313,21 +1402,19 @@ class _EditPatientDialogState extends State<_EditPatientDialog> {
 
     final phone = _phoneController.text.trim();
     final email = _emailController.text.trim();
-    Navigator.pop(
-      context,
-      Patient(
-        id: widget.patient.id,
-        name: _nameController.text.trim(),
-        specialty: _specialtyController.text.trim(),
-        lastSession: widget.patient.lastSession,
-        avatarColor: widget.patient.avatarColor,
-        phone: phone.isEmpty ? null : phone,
-        email: email.isEmpty ? null : email,
-        birthDate: widget.patient.birthDate,
-        address: widget.patient.address,
-        notes: widget.patient.notes,
-      ),
+    final draft = Patient(
+      id: widget.patient.id,
+      name: _nameController.text.trim(),
+      specialty: _specialtyController.text.trim(),
+      lastSession: widget.patient.lastSession,
+      avatarColor: widget.patient.avatarColor,
+      phone: phone.isEmpty ? null : phone,
+      email: email.isEmpty ? null : email,
+      birthDate: widget.patient.birthDate,
+      address: widget.patient.address,
+      notes: widget.patient.notes,
     );
+    submit(() => widget.onSave(draft));
   }
 }
 

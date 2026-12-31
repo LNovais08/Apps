@@ -66,7 +66,10 @@ class SessionCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: session.type.color.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(8),
@@ -86,9 +89,13 @@ class SessionCard extends StatelessWidget {
               // Avatar do paciente
               CircleAvatar(
                 radius: 24,
-                backgroundColor: session.patient.avatarColor.withValues(alpha: 0.1),
+                backgroundColor: session.patient.avatarColor.withValues(
+                  alpha: 0.1,
+                ),
                 child: Text(
-                  session.patient.name.isNotEmpty ? session.patient.name[0].toUpperCase() : '?',
+                  session.patient.name.isNotEmpty
+                      ? session.patient.name[0].toUpperCase()
+                      : '?',
                   style: TextStyle(
                     color: session.patient.avatarColor,
                     fontWeight: FontWeight.w600,
@@ -114,7 +121,9 @@ class SessionCard extends StatelessWidget {
                     Text(
                       session.patient.specialty,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.6,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -123,21 +132,28 @@ class SessionCard extends StatelessWidget {
                         Icon(
                           Icons.meeting_room,
                           size: 14,
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.5,
+                          ),
                         ),
                         const SizedBox(width: 4),
                         Text(
                           session.room,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.6,
+                            ),
                           ),
                         ),
-                        if (session.notes != null && session.notes!.isNotEmpty) ...[
+                        if (session.notes != null &&
+                            session.notes!.isNotEmpty) ...[
                           const SizedBox(width: 12),
                           Icon(
                             Icons.note,
                             size: 14,
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.5,
+                            ),
                           ),
                         ],
                       ],
@@ -151,7 +167,10 @@ class SessionCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: session.status.color.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
@@ -183,11 +202,7 @@ class SessionCardCompact extends StatelessWidget {
   final Session session;
   final VoidCallback? onTap;
 
-  const SessionCardCompact({
-    super.key,
-    required this.session,
-    this.onTap,
-  });
+  const SessionCardCompact({super.key, required this.session, this.onTap});
 
   @override
   Widget build(BuildContext context) {

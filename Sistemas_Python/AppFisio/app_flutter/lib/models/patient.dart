@@ -25,6 +25,60 @@ class Patient {
     this.notes,
   });
 
+  factory Patient.fromJson(Map<String, dynamic> json) {
+    if (json case {
+      'id': final String id,
+      'name': final String name,
+      'specialty': final String specialty,
+      'avatar_color': final int avatarColor,
+    }) {
+      final birthDate = json['birth_date'];
+      return Patient(
+        id: id,
+        name: name,
+        specialty: specialty,
+        avatarColor: Color(avatarColor),
+        phone: json['phone'] as String?,
+        email: json['email'] as String?,
+        birthDate: birthDate is String ? DateTime.parse(birthDate) : null,
+        address: json['address'] as String?,
+        notes: json['notes'] as String?,
+      );
+    }
+    throw const FormatException('Dados de paciente inválidos.');
+  }
+
+  /// Campos persistidos pela API; textos vazios são enviados como nulos.
+  Map<String, Object?> toJson() {
+    String? optional(String? value) =>
+        value == null || value.trim().isEmpty ? null : value.trim();
+    final date = birthDate;
+
+    return {
+      'name': name,
+      'specialty': specialty,
+      'phone': optional(phone),
+      'email': optional(email),
+      'birth_date': date == null
+          ? null
+          : '${date.year.toString().padLeft(4, '0')}-'
+                '${date.month.toString().padLeft(2, '0')}-'
+                '${date.day.toString().padLeft(2, '0')}',
+      'address': optional(address),
+      'notes': optional(notes),
+      'avatar_color': avatarColor.toARGB32(),
+    };
+  }
+
+  /// Somente os campos que diferem de [original], para preservar os demais.
+  Map<String, Object?> changesFrom(Patient original) {
+    final previous = original.toJson();
+    return {
+      for (final entry in toJson().entries)
+        if (entry.value != previous[entry.key]) entry.key: entry.value,
+    };
+  }
+
   Patient copyWith({
     String? id,
     String? name,

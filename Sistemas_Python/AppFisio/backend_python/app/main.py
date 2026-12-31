@@ -8,13 +8,23 @@ from contextlib import closing
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2 import id_token as google_id_token
 from pydantic import BaseModel, Field, field_validator
 
+from app.patients import create_patients_router, create_patients_table
+from app.sessions import (
+    create_sessions_table,
+    find_user_id,
+    issue_token,
+    revoke_token,
+)
+
+_SESSION_HEADER = "X-Session-Token"
 _PASSWORD_ITERATIONS = 310_000
 _DUMMY_SALT = bytes(16)
 _DUMMY_PASSWORD_HASH = hashlib.pbkdf2_hmac(
@@ -130,14 +140,23 @@ def create_app(
         CORSMiddleware,
         allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
         allow_credentials=False,
-        allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Content-Type"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization"],
+        expose_headers=[_SESSION_HEADER],
     )
+
+    @application.middleware("http")
+    async def disable_caching_of_private_data(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith(("/auth", "/patients")):
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     def connect_database() -> sqlite3.Connection:
         db_path.parent.mkdir(parents=True, exist_ok=True)
         connection = sqlite3.connect(db_path)
         connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS users (
@@ -162,8 +181,34 @@ def create_app(
             WHERE google_subject IS NOT NULL
             """
         )
+        create_sessions_table(connection)
+        create_patients_table(connection)
         connection.commit()
         return connection
+
+    bearer = HTTPBearer(auto_error=False)
+    Credentials = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
+
+    def current_user_id(credentials: Credentials) -> int:
+        user_id = None
+        if credentials is not None:
+            with closing(connect_database()) as connection:
+                user_id = find_user_id(connection, credentials.credentials)
+        if user_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Sessão inválida ou expirada. Entre novamente.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return user_id
+
+    def start_session(response: Response, user_id: int) -> None:
+        with closing(connect_database()) as connection, connection:
+            response.headers[_SESSION_HEADER] = issue_token(connection, user_id)
+
+    application.include_router(
+        create_patients_router(connect_database, current_user_id)
+    )
 
     @application.get("/")
     def read_root() -> dict[str, str]:
@@ -178,7 +223,7 @@ def create_app(
         response_model=UserResponse,
         status_code=status.HTTP_201_CREATED,
     )
-    def register(payload: RegisterRequest) -> UserResponse:
+    def register(payload: RegisterRequest, response: Response) -> UserResponse:
         salt = secrets.token_bytes(16)
         try:
             with closing(connect_database()) as connection:
@@ -203,6 +248,7 @@ def create_app(
                 detail="Ja existe uma conta com este e-mail.",
             ) from None
 
+        start_session(response, user_id)
         return UserResponse(
             id=user_id,
             name=payload.name,
@@ -211,7 +257,7 @@ def create_app(
         )
 
     @application.post("/auth/login", response_model=UserResponse)
-    def login(payload: LoginRequest) -> UserResponse:
+    def login(payload: LoginRequest, response: Response) -> UserResponse:
         with closing(connect_database()) as connection:
             row = connection.execute(
                 "SELECT id, name, email, crefito, password_salt, password_hash "
@@ -232,6 +278,7 @@ def create_app(
                 detail="E-mail ou senha invalidos.",
             )
 
+        start_session(response, row["id"])
         return UserResponse(
             id=row["id"],
             name=row["name"],
@@ -239,8 +286,22 @@ def create_app(
             crefito=row["crefito"],
         )
 
+    @application.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
+    def logout(credentials: Credentials) -> None:
+        if credentials is not None:
+            with closing(connect_database()) as connection, connection:
+                revoke_token(connection, credentials.credentials)
+
     @application.post("/auth/google", response_model=GoogleLoginResponse)
-    def google_login(payload: GoogleLoginRequest) -> GoogleLoginResponse:
+    def google_login(
+        payload: GoogleLoginRequest, response: Response
+    ) -> GoogleLoginResponse:
+        result = authenticate_google(payload)
+        if result.user is not None:
+            start_session(response, result.user.id)
+        return result
+
+    def authenticate_google(payload: GoogleLoginRequest) -> GoogleLoginResponse:
         if not google_audience:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

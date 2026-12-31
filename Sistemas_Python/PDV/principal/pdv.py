@@ -16,46 +16,51 @@ class App:
         self.page = page
         self.page.title = "SuperMarket"
         # Centralizar a janela na tela
-        self.page.window.center()
         self.page.padding = 0
         self.page.window.resizable = False
         self.page.bgcolor = "WHITE"
         self.background_image = ft.Container(
             content=ft.Image(
                 src="./img/principal.jpg",  # Substitua pela URL da sua imagem de fundo
-                fit=ft.ImageFit.COVER,
+                fit=ft.BoxFit.COVER,
                 expand=True,
             ),
-            alignment=ft.alignment.center,
+            alignment=ft.Alignment.CENTER,
             expand=True,
             visible=True  # Visível por padrão
         )
         self.current_page = None  # Armazenará a página atualmente visível
 
         # Ler as informações do usuário do arquivo temporário
-        with open("temp_user_info.json", "r") as temp_file:
+        import os
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        temp_file_path = os.path.join(os.path.dirname(script_dir), "temp_user_info.json")
+        if not os.path.exists(temp_file_path):
+            # Fallback: procura no diretório atual (quando executado a partir do PDV/)
+            temp_file_path = "temp_user_info.json"
+        with open(temp_file_path, "r") as temp_file:
             user_info = json.load(temp_file)
 
         # Barra de aplicativos com menu
         menu_items = [
-            ft.PopupMenuItem(text="PDV", icon="MONETIZATION_ON", on_click=self.show_pdv),
-            ft.PopupMenuItem(text="Home", icon="HOME", on_click=self.show_home),
-            ft.PopupMenuItem(text="Sair", icon="Close", on_click=self.closepdv)
+            ft.PopupMenuItem(content=ft.Text("PDV"), icon=ft.Icons.MONETIZATION_ON, on_click=self.show_pdv),
+            ft.PopupMenuItem(content=ft.Text("Home"), icon=ft.Icons.HOME, on_click=self.show_home),
+            ft.PopupMenuItem(content=ft.Text("Sair"), icon=ft.Icons.CLOSE, on_click=self.closepdv)
         ]
 
         if user_info['grau'] == "Admin":
             menu_items.extend([
-                ft.PopupMenuItem(text="Cadastro Usuário", icon="APP_REGISTRATION", on_click=self.show_cadastro_usuario),
-                ft.PopupMenuItem(text="Cadastro Produto", icon="APP_REGISTRATION", on_click=self.show_cadastro_produto),
-                ft.PopupMenuItem(text="Vendas", icon="SELL", on_click=self.show_vendas)
+                ft.PopupMenuItem(content=ft.Text("Cadastro Usuário"), icon=ft.Icons.APP_REGISTRATION, on_click=self.show_cadastro_usuario),
+                ft.PopupMenuItem(content=ft.Text("Cadastro Produto"), icon=ft.Icons.APP_REGISTRATION, on_click=self.show_cadastro_produto),
+                ft.PopupMenuItem(content=ft.Text("Vendas"), icon=ft.Icons.SELL, on_click=self.show_vendas)
             ])
         # Barra de aplicativos com menu
         self.page.appbar = ft.AppBar(
-            leading=ft.Icon(ft.icons.SHOPPING_BAG, color="white"),
+            leading=ft.Icon(ft.Icons.SHOPPING_BAG, color="white"),
             leading_width=50,
             title=ft.Text("SuperMarket", color="white"),
             center_title=False,
-            bgcolor=ft.colors.BLACK54,
+            bgcolor=ft.Colors.BLACK_54,
             actions=[ft.PopupMenuButton(items=menu_items)],
         )
 
@@ -72,8 +77,8 @@ class App:
         self.page.add(self.current_page)
         self.page.update()
 
-    def closepdv(self, e):
-        self.page.window_close()
+    async def closepdv(self, e):
+        await self.page.window.close()
         script_path = "./login.py"
         subprocess.call(["python", script_path])
     
@@ -150,8 +155,7 @@ class App:
 
                     if int(qtd) >= int(quantidade_atual[0]):
                         def close_modal(e):
-                            modal.open = False
-                            self.page.update()
+                            self.page.pop_dialog()
                         modal = ft.AlertDialog(
                             modal=True,
                             title=ft.Text("Não Temos Estoque"),
@@ -160,9 +164,7 @@ class App:
                             ],
                             actions_alignment=ft.MainAxisAlignment.END
                         )
-                        self.page.dialog = modal
-                        modal.open = True
-                        self.page.update()
+                        self.page.show_dialog(modal)
 
                     else:
                                 
@@ -213,16 +215,16 @@ class App:
         def update_table():
             rows = []
             for index, row in enumerate(items):
-                row_color = ft.colors.GREY_200 if index % 2 == 0 else ft.colors.GREY_400
+                row_color = ft.Colors.GREY_200 if index % 2 == 0 else ft.Colors.GREY_400
                 rows.append(DataRow(
                     cells=[
-                        DataCell(Text(cell, color=ft.colors.BLACK)) for cell in row
+                        DataCell(Text(cell, color=ft.Colors.BLACK)) for cell in row
                     ] + [
                         DataCell(
                             Row(
                                 controls=[
-                                    IconButton(icon=ft.icons.DELETE, on_click=delete_item(index), icon_color="red"),
-                                    IconButton(icon=ft.icons.EDIT, on_click=edit_item(index), icon_color="green")
+                                    IconButton(icon=ft.Icons.DELETE, on_click=delete_item(index), icon_color="red"),
+                                    IconButton(icon=ft.Icons.EDIT, on_click=edit_item(index), icon_color="green")
                                 ],
                                 alignment=ft.MainAxisAlignment.CENTER
                             )
@@ -254,9 +256,7 @@ class App:
                     ],
                     actions_alignment=ft.MainAxisAlignment.END
                 )
-                self.page.dialog = second_modal
-                second_modal.open = True
-                self.page.update()
+                self.page.show_dialog(second_modal)
             
             def gerar_nota_fiscal(e):
                 # Obtém a data e hora atuais
@@ -359,13 +359,11 @@ class App:
                     ],
                     actions_alignment=ft.MainAxisAlignment.END
                 )
-                self.page.dialog = nota_fiscal_modal
-                nota_fiscal_modal.open = True
-                self.page.update()
+                self.page.show_dialog(nota_fiscal_modal)
 
             
             def close_second_modal(modal):
-                modal.open = False
+                self.page.pop_dialog()
                 # Obtém a data e hora atuais
                 now = datetime.datetime.now()
                 # Formata a data e hora como string
@@ -414,9 +412,7 @@ class App:
                 ],
                 actions_alignment=ft.MainAxisAlignment.END
             )
-            self.page.dialog = modal
-            modal.open = True
-            self.page.update()
+            self.page.show_dialog(modal)
 
         
         def cancelar(e):
@@ -432,12 +428,10 @@ class App:
                     ],
                     actions_alignment=ft.MainAxisAlignment.END
                 )
-                self.page.dialog = second_modal
-                second_modal.open = True
-                self.page.update()
+                self.page.show_dialog(second_modal)
 
             def close_second_modal(modal):
-                modal.open = False
+                self.page.pop_dialog()
                 # Obtém a data e hora atuais
                 now = datetime.now()
                 # Formata a data e hora como string
@@ -475,16 +469,14 @@ class App:
                 ],
                 actions_alignment=ft.MainAxisAlignment.END
             )
-            self.page.dialog = modal
-            modal.open = True
-            self.page.update()
+            self.page.show_dialog(modal)
         # Itens para PDV
         Codigo = ft.TextField(label="Código", width=150, color="black", text_size=15)
         Produto = ft.TextField(label="Produto", width=450, color="black", text_size=15)
         txt_number = ft.TextField(label="Qtd", text_align=ft.TextAlign.CENTER, width=60, color="black")
         txt_valor = ft.TextField(label="Valor", text_align=ft.TextAlign.CENTER, width=150, color="black")
 
-        adicionar = ft.ElevatedButton(
+        adicionar = ft.FilledButton(
             text="Adicionar",
             width=120,
             height=55,
@@ -594,11 +586,18 @@ class App:
             border_radius=0,
             border_color="transparent",
             filled=True, 
-            bgcolor=ft.colors.GREY_300,
+            bgcolor=ft.Colors.GREY_300,
             on_blur=on_blur_cpf
         )
         
-        with open("temp_user_info.json", "r") as temp_file:
+        # Ler as informações do usuário do arquivo temporário
+        import os
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        temp_file_path = os.path.join(os.path.dirname(script_dir), "temp_user_info.json")
+        if not os.path.exists(temp_file_path):
+            # Fallback: procura no diretório atual (quando executado a partir do PDV/)
+            temp_file_path = "temp_user_info.json"
+        with open(temp_file_path, "r") as temp_file:
             user_info = json.load(temp_file)
         
         caixa_label = ft.Text(value="Caixa: ", size=20, font_family="Times New Roman", color="black")
@@ -612,17 +611,17 @@ class App:
         # Create containers for each div with proper styling and spacing
         div1 = ft.Container(
             content=ft.Column([n_nota, n_nota_label]),
-            alignment=ft.alignment.center,
+            alignment=ft.Alignment.CENTER,
             padding=ft.padding.all(20)
         )
         div2 = ft.Container(
-            content=ft.Column([data_label, data_value], spacing=10, alignment=ft.alignment.center),
-            alignment=ft.alignment.center,
+            content=ft.Column([data_label, data_value], spacing=10, alignment=ft.Alignment.CENTER),
+            alignment=ft.Alignment.CENTER,
             padding=ft.padding.all(20)
         )
         div3 = ft.Container(
-            content=ft.Column([hora_label, hora_value], spacing=10, alignment=ft.alignment.center),
-            alignment=ft.alignment.center,
+            content=ft.Column([hora_label, hora_value], spacing=10, alignment=ft.Alignment.CENTER),
+            alignment=ft.Alignment.CENTER,
             padding=ft.padding.all(20)
         )
         div4 = ft.Container(
@@ -632,22 +631,22 @@ class App:
             alignment=ft.MainAxisAlignment.END,  # Align items to the right within the row
             vertical_alignment=ft.CrossAxisAlignment.CENTER,  # Ensure vertical alignment in the center
         ),
-        alignment=ft.alignment.center_right,
+        alignment=ft.Alignment.CENTER_right,
         padding=ft.padding.all(5)
         )
         div5 = ft.Container(
-            content=ft.Column([caixa_label, caixa_value], spacing=10, alignment=ft.alignment.center),
-            alignment=ft.alignment.center,
+            content=ft.Column([caixa_label, caixa_value], spacing=10, alignment=ft.Alignment.CENTER),
+            alignment=ft.Alignment.CENTER,
             padding=ft.padding.all(20)
         )
         div6 = ft.Container(
-            content=ft.Column([estado_label, estado_value], spacing=10, alignment=ft.alignment.center),
-            alignment=ft.alignment.center,
+            content=ft.Column([estado_label, estado_value], spacing=10, alignment=ft.Alignment.CENTER),
+            alignment=ft.Alignment.CENTER,
             padding=ft.padding.all(20)
         )
         div7 = ft.Container(
-            content=ft.Column([desconto_label, desconto_value], spacing=10, alignment=ft.alignment.center),
-            alignment=ft.alignment.center,
+            content=ft.Column([desconto_label, desconto_value], spacing=10, alignment=ft.Alignment.CENTER),
+            alignment=ft.Alignment.CENTER,
             padding=ft.padding.all(20)
         )
         # Create the main navigation container
@@ -658,19 +657,19 @@ class App:
                 alignment=ft.MainAxisAlignment.CENTER,  # Alinha horizontalmente no centro
                 vertical_alignment=ft.CrossAxisAlignment.CENTER  # Alinha verticalmente no centro
             ),
-            alignment=ft.alignment.center,
+            alignment=ft.Alignment.CENTER,
             padding=ft.padding.all(15),
-            bgcolor=ft.colors.GREY_300,
+            bgcolor=ft.Colors.GREY_300,
             height=120,
         )
 
         # Definindo as colunas do DataGrid
         columns = [
-            DataColumn(Text("Código", color=ft.colors.BLACK)),
-            DataColumn(Text("Produto", color=ft.colors.BLACK)),
-            DataColumn(Text("Quantidade", color=ft.colors.BLACK)),
-            DataColumn(Text("Valor Unitário", color=ft.colors.BLACK)),
-            DataColumn(Text("", color=ft.colors.BLACK))
+            DataColumn(Text("Código", color=ft.Colors.BLACK)),
+            DataColumn(Text("Produto", color=ft.Colors.BLACK)),
+            DataColumn(Text("Quantidade", color=ft.Colors.BLACK)),
+            DataColumn(Text("Valor Unitário", color=ft.Colors.BLACK)),
+            DataColumn(Text("", color=ft.Colors.BLACK))
         ]
 
         # Criando o DataGrid com as colunas definidas
@@ -692,13 +691,13 @@ class App:
         )
         linha2 = ft.Container(
             content=rv,
-            alignment=ft.alignment.top_center,  # Alinhar ao topo central
+            alignment=ft.Alignment.top_center,  # Alinhar ao topo central
             expand=True
         )
 
         # Contêiner adicional para contador e botões
-        total_text = ft.Text("Total: R$ 0.00", size=20, color=ft.colors.BLACK)
-        pagar_button = ft.ElevatedButton(
+        total_text = ft.Text("Total: R$ 0.00", size=20, color=ft.Colors.BLACK)
+        pagar_button = ft.FilledButton(
             text="Pagar",
             width=120,
             height=35,
@@ -709,7 +708,7 @@ class App:
             ),
             on_click=pagar
         )
-        cancelar_button = ft.ElevatedButton(
+        cancelar_button = ft.FilledButton(
             text="Cancelar",
             width=120,
             height=35,
@@ -731,8 +730,8 @@ class App:
                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,  # Alinhamento espaçado
                 expand=True
             ),
-            bgcolor=ft.colors.WHITE,
-            alignment=ft.alignment.center,
+            bgcolor=ft.Colors.WHITE,
+            alignment=ft.Alignment.CENTER,
             expand=True
         )
         return principal
@@ -804,7 +803,7 @@ class App:
             border_color="black",
             border_radius=5,
             label_style=ft.TextStyle(color="black"),
-            prefix_icon=ft.icons.PERSON
+            prefix_icon=ft.Icons.PERSON
         )
 
         tel = ft.TextField(
@@ -816,7 +815,7 @@ class App:
             border_radius=5,
             label_style=ft.TextStyle(color="black"),
             on_change=format_telefone,
-            prefix_icon=ft.icons.PHONE
+            prefix_icon=ft.Icons.PHONE
         )
 
         email = ft.TextField(
@@ -827,7 +826,7 @@ class App:
             border_color="black",
             border_radius=5,
             label_style=ft.TextStyle(color="black"),
-            prefix_icon=ft.icons.EMAIL
+            prefix_icon=ft.Icons.EMAIL
         )
 
         sexo = ft.RadioGroup(
@@ -861,11 +860,11 @@ class App:
             border_color="black",
             border_radius=5,
             label_style=ft.TextStyle(color="black"),
-            prefix_icon=ft.icons.KEY
+            prefix_icon=ft.Icons.KEY
         )
 
         # Botão de Cadastro
-        cadastrar_button = ft.ElevatedButton(
+        cadastrar_button = ft.FilledButton(
             text="Cadastrar",
             on_click=link_clicked,
             style=ft.ButtonStyle(
@@ -891,9 +890,9 @@ class App:
         main = ft.Container(
             content=cadastrou,
             image_src="./img/CD.jpg",  # Caminho da imagem de fundo
-            image_fit=ft.ImageFit.COVER,  # Faz a imagem cobrir o container
+            image_fit=ft.BoxFit.COVER,  # Faz a imagem cobrir o container
             expand=True,  # Ocupa toda a tela
-            alignment=ft.alignment.center  # Centraliza o formulário na imagem
+            alignment=ft.Alignment.CENTER  # Centraliza o formulário na imagem
         )
 
         
@@ -944,7 +943,7 @@ class App:
             text_size=18,
             border_color="black",
             border_radius=5,
-            prefix_icon=ft.icons.SHOPPING_BAG
+            prefix_icon=ft.Icons.SHOPPING_BAG
         )
 
         valor_unit = ft.TextField(
@@ -954,7 +953,7 @@ class App:
             color="black",
             border_color="black",
             border_radius=5,
-            prefix_icon=ft.icons.MONEY
+            prefix_icon=ft.Icons.MONEY
         )
 
         qtd = ft.TextField(
@@ -965,7 +964,7 @@ class App:
             text_size=18,
             border_color="black",
             border_radius=5,
-            prefix_icon=ft.icons.NUMBERS
+            prefix_icon=ft.Icons.NUMBERS
         )
 
         def handle_date_change(e: ft.ControlEvent):
@@ -976,10 +975,10 @@ class App:
             Validade.value = f"Data Não selecionada"
 
         # Botão para abrir o DatePicker
-        ValidadeD = ft.ElevatedButton(
+        ValidadeD = ft.FilledButton(
             "Data",
-            icon=ft.icons.CALENDAR_MONTH,
-            on_click=lambda e: self.page.open(
+            icon=ft.Icons.CALENDAR_MONTH,
+            on_click=lambda e: self.page.show_dialog(
                 ft.DatePicker(
                     on_change=handle_date_change,
                     on_dismiss=handle_dismissal,
@@ -998,7 +997,7 @@ class App:
         )
 
         # Botão de Cadastro
-        cadastrar_button = ft.ElevatedButton(
+        cadastrar_button = ft.FilledButton(
             text="Cadastrar",
             on_click=link_clicked,
             style=ft.ButtonStyle(
@@ -1025,9 +1024,9 @@ class App:
         main = ft.Container(
             content=cadastrou,
             image_src="./img/CD.jpg",  # Caminho da imagem de fundo
-            image_fit=ft.ImageFit.COVER,  # Faz a imagem cobrir o container
+            image_fit=ft.BoxFit.COVER,  # Faz a imagem cobrir o container
             expand=True,  # Ocupa toda a tela
-            alignment=ft.alignment.center  # Centraliza o formulário na imagem
+            alignment=ft.Alignment.CENTER  # Centraliza o formulário na imagem
         )
 
         return main
@@ -1068,10 +1067,15 @@ class App:
         img = ft.Container(
             content=ft.Image(
                 src='./img/grafico.png',
-                fit=ft.ImageFit.COVER,
+                fit=ft.BoxFit.COVER,
                 expand=True,
             ),
-            alignment=ft.alignment.center,
+            alignment=ft.Alignment.CENTER,
         )
         return img
-ft.app(target=App)
+async def main(page: ft.Page):
+    app = App(page)
+    await page.window.center()
+
+if __name__ == "__main__":
+    ft.run(main)

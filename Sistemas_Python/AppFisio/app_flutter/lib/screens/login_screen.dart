@@ -30,7 +30,8 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isLoading = false;
-  bool _googleSignInInitialized = false;
+  // O plugin só pode ser inicializado uma vez, e o login é recriado ao sair.
+  static bool _googleSignInInitialized = false;
   bool _googleWebReady = false;
   String? _googleWebError;
   StreamSubscription<GoogleSignInAuthenticationEvent>? _googleAuthSubscription;

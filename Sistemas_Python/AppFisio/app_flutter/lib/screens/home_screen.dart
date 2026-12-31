@@ -5,6 +5,8 @@ import 'package:app_flutter/screens/patients_screen.dart';
 import 'package:app_flutter/screens/pilates_screen.dart';
 import 'package:app_flutter/models/patient.dart';
 import 'package:app_flutter/models/session.dart';
+import 'package:app_flutter/services/api_client.dart';
+import 'package:app_flutter/widgets/form_submission.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -47,6 +49,36 @@ class _HomeScreenState extends State<HomeScreen> {
     const PilatesScreen(),
   ];
 
+  Future<void> _logout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Sair da conta?'),
+        content: const Text('Será preciso entrar novamente para continuar.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Sair'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    var message = 'Você saiu da sua conta.';
+    try {
+      await ApiClient.instance.logout();
+    } on ApiException {
+      message =
+          'Você saiu, mas a API não confirmou. A sessão expira em até 8 horas.';
+    }
+    if (mounted) returnToLogin(context, message: message);
+  }
+
   Future<void> _createSession() async {
     final session = await Navigator.of(context).push<Session>(
       MaterialPageRoute(builder: (_) => const NewSessionScreen()),
@@ -75,6 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ? _HomeTab(
               recentPatients: _recentPatients,
               onViewPatients: () => setState(() => _currentIndex = 2),
+              onLogout: _logout,
             )
           : _screens[_currentIndex - 1],
       floatingActionButton: _currentIndex == 1
@@ -126,7 +159,13 @@ class _HomeTab extends StatelessWidget {
   final List<Patient> recentPatients;
   final VoidCallback onViewPatients;
 
-  const _HomeTab({required this.recentPatients, required this.onViewPatients});
+  final VoidCallback onLogout;
+
+  const _HomeTab({
+    required this.recentPatients,
+    required this.onViewPatients,
+    required this.onLogout,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -171,6 +210,11 @@ class _HomeTab extends StatelessWidget {
               IconButton(
                 icon: Icon(Icons.settings_outlined, color: primaryColor),
                 onPressed: () {},
+              ),
+              IconButton(
+                tooltip: 'Sair',
+                icon: Icon(Icons.logout, color: primaryColor),
+                onPressed: onLogout,
               ),
             ],
           ),

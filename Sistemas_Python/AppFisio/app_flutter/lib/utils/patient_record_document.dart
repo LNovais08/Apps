@@ -52,7 +52,10 @@ Future<Uint8List> buildPatientRecordPdf(
       margin: const pw.EdgeInsets.all(48),
       build: (context) => [
         pw.Header(level: 0, child: pw.Text(lines.first)),
-        pw.Text(lines.skip(1).join('\n'), style: const pw.TextStyle(fontSize: 11)),
+        pw.Text(
+          lines.skip(1).join('\n'),
+          style: const pw.TextStyle(fontSize: 11),
+        ),
       ],
     ),
   );

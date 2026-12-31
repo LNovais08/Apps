@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'patient.dart';
 
 enum SessionType {
@@ -50,8 +51,10 @@ class Session {
   Duration get duration => endTime.difference(startTime);
 
   String get timeRange {
-    final start = '${startTime.hour.toString().padLeft(2, '0')}:${startTime.minute.toString().padLeft(2, '0')}';
-    final end = '${endTime.hour.toString().padLeft(2, '0')}:${endTime.minute.toString().padLeft(2, '0')}';
+    final start =
+        '${startTime.hour.toString().padLeft(2, '0')}:${startTime.minute.toString().padLeft(2, '0')}';
+    final end =
+        '${endTime.hour.toString().padLeft(2, '0')}:${endTime.minute.toString().padLeft(2, '0')}';
     return '$start - $end';
   }
 
@@ -96,17 +99,18 @@ class Session {
 
   @override
   int get hashCode => Object.hash(
-        id,
-        patient,
-        startTime,
-        endTime,
-        type,
-        status,
-        room,
-        notes,
-        therapistId,
-      );
+    id,
+    patient,
+    startTime,
+    endTime,
+    type,
+    status,
+    room,
+    notes,
+    therapistId,
+  );
 
   @override
-  String toString() => 'Session(id: $id, patient: ${patient.name}, time: $timeRange)';
+  String toString() =>
+      'Session(id: $id, patient: ${patient.name}, time: $timeRange)';
 }

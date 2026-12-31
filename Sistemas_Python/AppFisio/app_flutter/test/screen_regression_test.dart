@@ -7,12 +7,15 @@ import 'package:app_flutter/screens/pilates_screen.dart' show PilatesScreen;
 import 'package:app_flutter/screens/patients_screen.dart';
 import 'package:app_flutter/models/patient.dart';
 import 'package:app_flutter/models/session.dart';
+import 'package:app_flutter/services/api_client.dart';
 import 'package:app_flutter/utils/patient_record_document.dart';
 import 'package:app_flutter/widgets/session_card.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdf/pdf.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'fake_patient_api.dart';
 
 void setTestScreenSize(WidgetTester tester, Size size) {
   tester.view.devicePixelRatio = 1;
@@ -22,6 +25,8 @@ void setTestScreenSize(WidgetTester tester, Size size) {
 }
 
 void main() {
+  setUp(() => ApiClient.instance = FakePatientApi().client);
+
   test(
     'patient record PDF includes patient details and clinical notes',
     () async {
@@ -76,7 +81,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Joana Teste'), findsOneWidget);
-    expect(find.text('Sem sessões'), findsOneWidget);
+    // A última sessão ainda não é persistida, então nenhum paciente a exibe.
+    expect(find.text('Sem sessões'), findsNWidgets(3));
     expect(tester.takeException(), isNull);
   });
 

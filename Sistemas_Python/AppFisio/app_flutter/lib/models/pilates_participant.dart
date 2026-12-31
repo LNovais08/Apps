@@ -57,8 +57,18 @@ class PilatesParticipant {
 
   String get formattedJoinDate {
     const months = [
-      'jan', 'fev', 'mar', 'abr', 'mai', 'jun',
-      'jul', 'ago', 'set', 'out', 'nov', 'dez'
+      'jan',
+      'fev',
+      'mar',
+      'abr',
+      'mai',
+      'jun',
+      'jul',
+      'ago',
+      'set',
+      'out',
+      'nov',
+      'dez',
     ];
     return '${joinDate.day} de ${months[joinDate.month - 1]} de ${joinDate.year}';
   }
@@ -66,8 +76,18 @@ class PilatesParticipant {
   String get formattedLastAttendance {
     if (lastAttendance == null) return 'Nunca';
     const months = [
-      'jan', 'fev', 'mar', 'abr', 'mai', 'jun',
-      'jul', 'ago', 'set', 'out', 'nov', 'dez'
+      'jan',
+      'fev',
+      'mar',
+      'abr',
+      'mai',
+      'jun',
+      'jul',
+      'ago',
+      'set',
+      'out',
+      'nov',
+      'dez',
     ];
     final now = DateTime.now();
     final diff = now.difference(lastAttendance!).inDays;

@@ -6,16 +6,15 @@ import 'package:app_flutter/utils/validators.dart';
 class PilatesParticipantDetailScreen extends StatefulWidget {
   final PilatesParticipant participant;
 
-  const PilatesParticipantDetailScreen({
-    super.key,
-    required this.participant,
-  });
+  const PilatesParticipantDetailScreen({super.key, required this.participant});
 
   @override
-  State<PilatesParticipantDetailScreen> createState() => PilatesParticipantDetailScreenState();
+  State<PilatesParticipantDetailScreen> createState() =>
+      PilatesParticipantDetailScreenState();
 }
 
-class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetailScreen> {
+class PilatesParticipantDetailScreenState
+    extends State<PilatesParticipantDetailScreen> {
   bool _isEditing = false;
   late TextEditingController _nameController;
   late TextEditingController _emailController;
@@ -123,7 +122,10 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
                       ),
                     ],
                   ),
-                  child: Icon(_isEditing ? Icons.check : Icons.edit, color: primaryColor),
+                  child: Icon(
+                    _isEditing ? Icons.check : Icons.edit,
+                    color: primaryColor,
+                  ),
                 ),
                 onPressed: () {
                   if (_isEditing) {
@@ -152,9 +154,13 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
                   children: [
                     CircleAvatar(
                       radius: 50,
-                      backgroundColor: participant.avatarColor.withValues(alpha: 0.15),
+                      backgroundColor: participant.avatarColor.withValues(
+                        alpha: 0.15,
+                      ),
                       child: Text(
-                        participant.name.isNotEmpty ? participant.name[0].toUpperCase() : '?',
+                        participant.name.isNotEmpty
+                            ? participant.name[0].toUpperCase()
+                            : '?',
                         style: TextStyle(
                           color: participant.avatarColor,
                           fontWeight: FontWeight.w700,
@@ -172,7 +178,10 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
                     ),
                     const SizedBox(height: 4),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: participant.statusColor.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(20),
@@ -212,7 +221,8 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
                   const SizedBox(height: 24),
 
                   // Notes Section
-                  if (participant.notes != null && participant.notes!.isNotEmpty)
+                  if (participant.notes != null &&
+                      participant.notes!.isNotEmpty)
                     _buildNotesSection(theme, participant),
                   const SizedBox(height: 100), // Space for FAB if editing
                 ],
@@ -261,14 +271,38 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
 
   Widget _buildViewInfo(ThemeData theme, PilatesParticipant participant) {
     final infoItems = [
-      {'icon': Icons.email_outlined, 'label': 'E-mail', 'value': participant.email},
-      {'icon': Icons.phone_outlined, 'label': 'Telefone', 'value': participant.phone},
+      {
+        'icon': Icons.email_outlined,
+        'label': 'E-mail',
+        'value': participant.email,
+      },
+      {
+        'icon': Icons.phone_outlined,
+        'label': 'Telefone',
+        'value': participant.phone,
+      },
       if (participant.birthDate != null)
-        {'icon': Icons.cake_outlined, 'label': 'Data de Nascimento', 'value': _formatDate(participant.birthDate!)},
+        {
+          'icon': Icons.cake_outlined,
+          'label': 'Data de Nascimento',
+          'value': _formatDate(participant.birthDate!),
+        },
       if (participant.address != null && participant.address!.isNotEmpty)
-        {'icon': Icons.location_on_outlined, 'label': 'Endereço', 'value': participant.address!},
-      {'icon': Icons.calendar_today_outlined, 'label': 'Início no Pilates', 'value': participant.formattedJoinDate},
-      {'icon': Icons.fitness_center_outlined, 'label': 'Última Frequência', 'value': participant.formattedLastAttendance},
+        {
+          'icon': Icons.location_on_outlined,
+          'label': 'Endereço',
+          'value': participant.address!,
+        },
+      {
+        'icon': Icons.calendar_today_outlined,
+        'label': 'Início no Pilates',
+        'value': participant.formattedJoinDate,
+      },
+      {
+        'icon': Icons.fitness_center_outlined,
+        'label': 'Última Frequência',
+        'value': participant.formattedLastAttendance,
+      },
     ];
 
     return Column(
@@ -299,7 +333,9 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
                     Text(
                       item['label'] as String,
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.5,
+                        ),
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -422,7 +458,10 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
               ),
               const SizedBox(height: 6),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: theme.scaffoldBackgroundColor,
                   borderRadius: BorderRadius.circular(12),
@@ -432,14 +471,18 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
                   child: DropdownButton<String>(
                     value: _selectedClass,
                     isExpanded: true,
-                    icon: Icon(Icons.keyboard_arrow_down, color: theme.colorScheme.primary),
+                    icon: Icon(
+                      Icons.keyboard_arrow_down,
+                      color: theme.colorScheme.primary,
+                    ),
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurface,
                     ),
                     items: _classes.map((cls) {
                       return DropdownMenuItem(value: cls, child: Text(cls));
                     }).toList(),
-                    onChanged: (value) => setState(() => _selectedClass = value!),
+                    onChanged: (value) =>
+                        setState(() => _selectedClass = value!),
                   ),
                 ),
               ),
@@ -454,7 +497,10 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
               ),
               const SizedBox(height: 6),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: theme.scaffoldBackgroundColor,
                   borderRadius: BorderRadius.circular(12),
@@ -464,14 +510,18 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
                   child: DropdownButton<String>(
                     value: _selectedPlan,
                     isExpanded: true,
-                    icon: Icon(Icons.keyboard_arrow_down, color: theme.colorScheme.primary),
+                    icon: Icon(
+                      Icons.keyboard_arrow_down,
+                      color: theme.colorScheme.primary,
+                    ),
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurface,
                     ),
                     items: _plans.map((plan) {
                       return DropdownMenuItem(value: plan, child: Text(plan));
                     }).toList(),
-                    onChanged: (value) => setState(() => _selectedPlan = value!),
+                    onChanged: (value) =>
+                        setState(() => _selectedPlan = value!),
                   ),
                 ),
               ),
@@ -493,14 +543,21 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
                   return ChoiceChip(
                     label: Text(_getStatusLabel(status)),
                     selected: isSelected,
-                    selectedColor: _getStatusColor(status).withValues(alpha: 0.2),
+                    selectedColor: _getStatusColor(status)
+                        .withValues(alpha: 0.2),
                     labelStyle: TextStyle(
-                      color: isSelected ? _getStatusColor(status) : theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                      color: isSelected
+                          ? _getStatusColor(status)
+                          : theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.w500,
                     ),
                     onSelected: (_) => setState(() => _selectedStatus = status),
                     side: BorderSide(
-                      color: isSelected ? _getStatusColor(status) : theme.dividerColor,
+                      color: isSelected
+                          ? _getStatusColor(status)
+                          : theme.dividerColor,
                     ),
                   );
                 }).toList(),
@@ -528,14 +585,21 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
                       decoration: BoxDecoration(
                         color: color,
                         shape: BoxShape.circle,
-                        border: isSelected ? Border.all(color: theme.colorScheme.onSurface, width: 3) : null,
-                        boxShadow: isSelected ? [
-                          BoxShadow(
-                            color: color.withValues(alpha: 0.4),
-                            blurRadius: 8,
-                            spreadRadius: 2,
-                          ),
-                        ] : null,
+                        border: isSelected
+                            ? Border.all(
+                                color: theme.colorScheme.onSurface,
+                                width: 3,
+                              )
+                            : null,
+                        boxShadow: isSelected
+                            ? [
+                                BoxShadow(
+                                  color: color.withValues(alpha: 0.4),
+                                  blurRadius: 8,
+                                  spreadRadius: 2,
+                                ),
+                              ]
+                            : null,
                       ),
                     ),
                   );
@@ -548,7 +612,10 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
     );
   }
 
-  Widget _buildAttendanceSection(ThemeData theme, PilatesParticipant participant) {
+  Widget _buildAttendanceSection(
+    ThemeData theme,
+    PilatesParticipant participant,
+  ) {
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -566,18 +633,54 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
             ),
             const SizedBox(height: 16),
             // Mock attendance data
-            _buildAttendanceItem(theme, 'Segunda-feira, 02/12', 'Presente', const Color(0xFF4A9C6A), Icons.check_circle),
-            _buildAttendanceItem(theme, 'Quarta-feira, 04/12', 'Presente', const Color(0xFF4A9C6A), Icons.check_circle),
-            _buildAttendanceItem(theme, 'Sexta-feira, 06/12', 'Falta', Colors.grey, Icons.cancel),
-            _buildAttendanceItem(theme, 'Segunda-feira, 09/12', 'Presente', const Color(0xFF4A9C6A), Icons.check_circle),
-            _buildAttendanceItem(theme, 'Quarta-feira, 11/12', 'Presente', const Color(0xFF4A9C6A), Icons.check_circle),
+            _buildAttendanceItem(
+              theme,
+              'Segunda-feira, 02/12',
+              'Presente',
+              const Color(0xFF4A9C6A),
+              Icons.check_circle,
+            ),
+            _buildAttendanceItem(
+              theme,
+              'Quarta-feira, 04/12',
+              'Presente',
+              const Color(0xFF4A9C6A),
+              Icons.check_circle,
+            ),
+            _buildAttendanceItem(
+              theme,
+              'Sexta-feira, 06/12',
+              'Falta',
+              Colors.grey,
+              Icons.cancel,
+            ),
+            _buildAttendanceItem(
+              theme,
+              'Segunda-feira, 09/12',
+              'Presente',
+              const Color(0xFF4A9C6A),
+              Icons.check_circle,
+            ),
+            _buildAttendanceItem(
+              theme,
+              'Quarta-feira, 11/12',
+              'Presente',
+              const Color(0xFF4A9C6A),
+              Icons.check_circle,
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildAttendanceItem(ThemeData theme, String date, String status, Color statusColor, IconData icon) {
+  Widget _buildAttendanceItem(
+    ThemeData theme,
+    String date,
+    String status,
+    Color statusColor,
+    IconData icon,
+  ) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -654,7 +757,8 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
     );
   }
 
-  Widget _buildInfoRow(ThemeData theme, {
+  Widget _buildInfoRow(
+    ThemeData theme, {
     required IconData icon,
     required String label,
     required String value,
@@ -688,7 +792,9 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
                 value,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: valueColor ?? theme.colorScheme.onSurface,
-                  fontWeight: valueColor != null ? FontWeight.w600 : FontWeight.w400,
+                  fontWeight: valueColor != null
+                      ? FontWeight.w600
+                      : FontWeight.w400,
                 ),
               ),
             ],
@@ -722,8 +828,18 @@ class PilatesParticipantDetailScreenState extends State<PilatesParticipantDetail
 
   String _formatDate(DateTime date) {
     const months = [
-      'jan', 'fev', 'mar', 'abr', 'mai', 'jun',
-      'jul', 'ago', 'set', 'out', 'nov', 'dez'
+      'jan',
+      'fev',
+      'mar',
+      'abr',
+      'mai',
+      'jun',
+      'jul',
+      'ago',
+      'set',
+      'out',
+      'nov',
+      'dez',
     ];
     return '${date.day} de ${months[date.month - 1]} de ${date.year}';
   }

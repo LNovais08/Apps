@@ -9,7 +9,8 @@ class PilatesParticipantsScreen extends StatefulWidget {
   const PilatesParticipantsScreen({super.key});
 
   @override
-  State<PilatesParticipantsScreen> createState() => _PilatesParticipantsScreenState();
+  State<PilatesParticipantsScreen> createState() =>
+      _PilatesParticipantsScreenState();
 }
 
 class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
@@ -44,25 +45,36 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
     // Filtro de busca
     if (_searchController.text.isNotEmpty) {
       final query = _searchController.text.toLowerCase();
-      result = result.where((p) =>
-          p.name.toLowerCase().contains(query) ||
-          p.email.toLowerCase().contains(query) ||
-          p.phone.contains(query) ||
-          p.className.toLowerCase().contains(query)
-      ).toList();
+      result = result
+          .where(
+            (p) =>
+                p.name.toLowerCase().contains(query) ||
+                p.email.toLowerCase().contains(query) ||
+                p.phone.contains(query) ||
+                p.className.toLowerCase().contains(query),
+          )
+          .toList();
     }
 
     // Filtro por turma
     if (_selectedClassFilter != 'Todas') {
-      result = result.where((p) => p.className == _selectedClassFilter).toList();
+      result = result
+          .where((p) => p.className == _selectedClassFilter)
+          .toList();
     }
 
     return result;
   }
 
-  int get _activeCount => _allParticipants.where((p) => p.status == ParticipantStatus.active).length;
-  int get _inactiveCount => _allParticipants.where((p) => p.status == ParticipantStatus.inactive).length;
-  int get _pendingCount => _allParticipants.where((p) => p.status == ParticipantStatus.pending).length;
+  int get _activeCount => _allParticipants
+      .where((p) => p.status == ParticipantStatus.active)
+      .length;
+  int get _inactiveCount => _allParticipants
+      .where((p) => p.status == ParticipantStatus.inactive)
+      .length;
+  int get _pendingCount => _allParticipants
+      .where((p) => p.status == ParticipantStatus.pending)
+      .length;
 
   @override
   Widget build(BuildContext context) {
@@ -85,9 +97,7 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
             _buildSearchAndFilter(theme, primaryColor, isTablet),
 
             // Participant List
-            Expanded(
-              child: _buildParticipantList(theme, primaryColor),
-            ),
+            Expanded(child: _buildParticipantList(theme, primaryColor)),
           ],
         ),
       ),
@@ -102,7 +112,12 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
 
   Widget _buildHeader(ThemeData theme, Color primaryColor, bool isTablet) {
     return Container(
-      padding: EdgeInsets.fromLTRB(isTablet ? 24 : 16, isTablet ? 24 : 16, isTablet ? 24 : 16, 8),
+      padding: EdgeInsets.fromLTRB(
+        isTablet ? 24 : 16,
+        isTablet ? 24 : 16,
+        isTablet ? 24 : 16,
+        8,
+      ),
       color: Colors.white,
       child: Row(
         children: [
@@ -143,10 +158,30 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
 
   Widget _buildStatsRow(ThemeData theme) {
     final stats = [
-      {'label': 'Ativos', 'value': _activeCount.toString(), 'color': const Color(0xFF4A9C6A), 'icon': Icons.check_circle},
-      {'label': 'Inativos', 'value': _inactiveCount.toString(), 'color': Colors.grey, 'icon': Icons.cancel},
-      {'label': 'Pendentes', 'value': _pendingCount.toString(), 'color': const Color(0xFF9C6A4A), 'icon': Icons.schedule},
-      {'label': 'Total', 'value': _allParticipants.length.toString(), 'color': const Color(0xFF6A4A9C), 'icon': Icons.people},
+      {
+        'label': 'Ativos',
+        'value': _activeCount.toString(),
+        'color': const Color(0xFF4A9C6A),
+        'icon': Icons.check_circle,
+      },
+      {
+        'label': 'Inativos',
+        'value': _inactiveCount.toString(),
+        'color': Colors.grey,
+        'icon': Icons.cancel,
+      },
+      {
+        'label': 'Pendentes',
+        'value': _pendingCount.toString(),
+        'color': const Color(0xFF9C6A4A),
+        'icon': Icons.schedule,
+      },
+      {
+        'label': 'Total',
+        'value': _allParticipants.length.toString(),
+        'color': const Color(0xFF6A4A9C),
+        'icon': Icons.people,
+      },
     ];
 
     return Container(
@@ -176,7 +211,9 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
                       Text(
                         stat['label'] as String,
                         style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.7,
+                          ),
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -199,10 +236,19 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
     );
   }
 
-  Widget _buildSearchAndFilter(ThemeData theme, Color primaryColor, bool isTablet) {
+  Widget _buildSearchAndFilter(
+    ThemeData theme,
+    Color primaryColor,
+    bool isTablet,
+  ) {
     return Container(
       color: Colors.white,
-      padding: EdgeInsets.fromLTRB(isTablet ? 24 : 16, 16, isTablet ? 24 : 16, 16),
+      padding: EdgeInsets.fromLTRB(
+        isTablet ? 24 : 16,
+        16,
+        isTablet ? 24 : 16,
+        16,
+      ),
       child: Column(
         children: [
           // Search field
@@ -213,7 +259,10 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
             prefixIcon: const Icon(Icons.search),
             suffixIcon: _searchController.text.isNotEmpty
                 ? IconButton(
-                    icon: Icon(Icons.clear, color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
+                    icon: Icon(
+                      Icons.clear,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                    ),
                     onPressed: () {
                       _searchController.clear();
                       setState(() {});
@@ -227,7 +276,11 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
           // Class filter dropdown
           Row(
             children: [
-              Icon(Icons.filter_list, color: theme.colorScheme.onSurface.withValues(alpha: 0.6), size: 20),
+              Icon(
+                Icons.filter_list,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Text(
                 'Filtrar por turma:',
@@ -239,7 +292,10 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: theme.scaffoldBackgroundColor,
                     borderRadius: BorderRadius.circular(12),
@@ -249,7 +305,10 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
                     child: DropdownButton<String>(
                       value: _selectedClassFilter,
                       isExpanded: true,
-                      icon: Icon(Icons.keyboard_arrow_down, color: primaryColor),
+                      icon: Icon(
+                        Icons.keyboard_arrow_down,
+                        color: primaryColor,
+                      ),
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurface,
                       ),
@@ -324,7 +383,8 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
   void _navigateToDetail(PilatesParticipant participant) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => PilatesParticipantDetailScreen(participant: participant),
+        builder: (_) =>
+            PilatesParticipantDetailScreen(participant: participant),
       ),
     );
   }
@@ -349,10 +409,7 @@ class _ParticipantCard extends StatelessWidget {
   final PilatesParticipant participant;
   final VoidCallback onTap;
 
-  const _ParticipantCard({
-    required this.participant,
-    required this.onTap,
-  });
+  const _ParticipantCard({required this.participant, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -380,7 +437,9 @@ class _ParticipantCard extends StatelessWidget {
               radius: 26,
               backgroundColor: participant.avatarColor.withValues(alpha: 0.1),
               child: Text(
-                participant.name.isNotEmpty ? participant.name[0].toUpperCase() : '?',
+                participant.name.isNotEmpty
+                    ? participant.name[0].toUpperCase()
+                    : '?',
                 style: TextStyle(
                   color: participant.avatarColor,
                   fontWeight: FontWeight.w600,
@@ -406,7 +465,10 @@ class _ParticipantCard extends StatelessWidget {
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: participant.statusColor.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(20),
@@ -427,14 +489,18 @@ class _ParticipantCard extends StatelessWidget {
                       Icon(
                         Icons.fitness_center,
                         size: 14,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.5,
+                        ),
                       ),
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
                           participant.className,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.6,
+                            ),
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -448,14 +514,18 @@ class _ParticipantCard extends StatelessWidget {
                       Icon(
                         Icons.email_outlined,
                         size: 14,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.5,
+                        ),
                       ),
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
                           participant.email,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.6,
+                            ),
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -469,13 +539,17 @@ class _ParticipantCard extends StatelessWidget {
                       Icon(
                         Icons.phone_outlined,
                         size: 14,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.5,
+                        ),
                       ),
                       const SizedBox(width: 4),
                       Text(
                         participant.phone,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.6,
+                          ),
                         ),
                       ),
                     ],
@@ -501,10 +575,12 @@ class _AddParticipantBottomSheet extends StatefulWidget {
   const _AddParticipantBottomSheet({required this.onAdd});
 
   @override
-  State<_AddParticipantBottomSheet> createState() => _AddParticipantBottomSheetState();
+  State<_AddParticipantBottomSheet> createState() =>
+      _AddParticipantBottomSheetState();
 }
 
-class _AddParticipantBottomSheetState extends State<_AddParticipantBottomSheet> {
+class _AddParticipantBottomSheetState
+    extends State<_AddParticipantBottomSheet> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
@@ -730,12 +806,16 @@ class _AddParticipantBottomSheetState extends State<_AddParticipantBottomSheet> 
                   selected: isSelected,
                   selectedColor: _getStatusColor(status).withValues(alpha: 0.2),
                   labelStyle: TextStyle(
-                    color: isSelected ? _getStatusColor(status) : theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                    color: isSelected
+                        ? _getStatusColor(status)
+                        : theme.colorScheme.onSurface.withValues(alpha: 0.7),
                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                   ),
                   onSelected: (_) => setState(() => _selectedStatus = status),
                   side: BorderSide(
-                    color: isSelected ? _getStatusColor(status) : theme.dividerColor,
+                    color: isSelected
+                        ? _getStatusColor(status)
+                        : theme.dividerColor,
                   ),
                 );
               }).toList(),
@@ -764,14 +844,21 @@ class _AddParticipantBottomSheetState extends State<_AddParticipantBottomSheet> 
                     decoration: BoxDecoration(
                       color: color,
                       shape: BoxShape.circle,
-                      border: isSelected ? Border.all(color: theme.colorScheme.onSurface, width: 3) : null,
-                      boxShadow: isSelected ? [
-                        BoxShadow(
-                          color: color.withValues(alpha: 0.4),
-                          blurRadius: 8,
-                          spreadRadius: 2,
-                        ),
-                      ] : null,
+                      border: isSelected
+                          ? Border.all(
+                              color: theme.colorScheme.onSurface,
+                              width: 3,
+                            )
+                          : null,
+                      boxShadow: isSelected
+                          ? [
+                              BoxShadow(
+                                color: color.withValues(alpha: 0.4),
+                                blurRadius: 8,
+                                spreadRadius: 2,
+                              ),
+                            ]
+                          : null,
                     ),
                   ),
                 );
