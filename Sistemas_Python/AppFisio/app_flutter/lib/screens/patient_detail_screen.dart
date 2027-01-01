@@ -98,6 +98,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
+      floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
       body: SafeArea(
         child: NestedScrollView(
           headerSliverBuilder: (context, innerBoxIsScrolled) => [
@@ -227,6 +228,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen>
       floatingActionButton: _patient.archived
           ? null
           : FloatingActionButton.extended(
+              heroTag: null,
               onPressed: () => _openNewSession(context),
               icon: const Icon(Icons.add),
               label: const Text('Nova Sessão'),

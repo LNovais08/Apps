@@ -450,6 +450,117 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final size in [
+    const Size(320, 700),
+    const Size(474, 900),
+    const Size(900, 900),
+  ]) {
+    testWidgets(
+      'class content stays aligned with and without results at $size',
+      (tester) async {
+        setTestScreenSize(tester, size);
+        final api = FakePatientApi();
+        ApiClient.instance = api.client;
+        await tester.pumpWidget(const MaterialApp(home: PilatesScreen()));
+        await tester.pumpAndSettle();
+
+        final filter = find.byType(SegmentedButton<bool>);
+        final title = find.byWidgetPredicate(
+          (widget) =>
+              widget is Text &&
+              widget.data == 'Turmas' &&
+              widget.style?.fontWeight == FontWeight.w700,
+        );
+        final left = size.width >= 600 ? 296.0 : 16.0;
+        expect(tester.getTopLeft(title).dx, left);
+        expect(find.text('Nenhuma turma cadastrada.'), findsOneWidget);
+        expect(find.byType(TextField), findsOneWidget);
+        expect(find.text('Todos'), findsOneWidget);
+        final contentCenter = size.width >= 600
+            ? 280 + (size.width - 280) / 2
+            : size.width / 2;
+        expect(tester.getCenter(filter).dx, closeTo(contentCenter, 0.1));
+
+        await tester.tap(find.text('Arquivadas'));
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(title).dx, left);
+        expect(tester.getCenter(filter).dx, closeTo(contentCenter, 0.1));
+        expect(find.text('Nenhuma turma arquivada.'), findsOneWidget);
+
+        api.classes['g1'] = {
+          'id': 'g1',
+          'name': 'Turma Teste',
+          'schedule': 'Segunda 10h',
+          'instructor': 'Instrutora Fictícia',
+          'capacity': 5,
+          'color': 0xFF6A4A9C,
+          'archived': false,
+          'participant_count': 0,
+          'waiting_count': 0,
+        };
+        await tester.tap(find.text('Ativas'));
+        await tester.pumpAndSettle();
+        final card = find
+            .ancestor(
+              of: find.text('Turma Teste'),
+              matching: find.byType(InkWell),
+            )
+            .first;
+        expect(tester.getTopLeft(title).dx, left);
+        expect(tester.getCenter(filter).dx, closeTo(contentCenter, 0.1));
+        expect(tester.getTopLeft(card).dx, left);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('class search and availability filters use real class data', (
+    tester,
+  ) async {
+    setTestScreenSize(tester, const Size(390, 844));
+    final api = FakePatientApi();
+    for (final (id, name, instructor, count) in [
+      ('g1', 'Turma Manhã', 'Ana Fictícia', 1),
+      ('g2', 'Turma Noite', 'Bia Fictícia', 2),
+    ]) {
+      api.classes[id] = {
+        'id': id,
+        'name': name,
+        'schedule': 'Segunda 10h',
+        'instructor': instructor,
+        'capacity': 2,
+        'color': 0xFF6A4A9C,
+        'archived': false,
+        'participant_count': count,
+        'waiting_count': 0,
+      };
+    }
+    ApiClient.instance = api.client;
+    await tester.pumpWidget(const MaterialApp(home: PilatesScreen()));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'bia');
+    await tester.pumpAndSettle();
+    expect(find.text('Turma Manhã'), findsNothing);
+    expect(find.text('Turma Noite'), findsOneWidget);
+    await tester.tap(find.byTooltip('Limpar busca'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Disponíveis'));
+    await tester.pumpAndSettle();
+    expect(find.text('Turma Manhã'), findsOneWidget);
+    expect(find.text('Turma Noite'), findsNothing);
+    await tester.ensureVisible(find.text('Indisponíveis'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Indisponíveis'));
+    await tester.pumpAndSettle();
+    expect(find.text('Turma Manhã'), findsNothing);
+    expect(find.text('Turma Noite'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'inexistente');
+    await tester.pumpAndSettle();
+    expect(find.text('Nenhuma turma encontrada.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a new Pilates class is added to the class list', (tester) async {
     setTestScreenSize(tester, const Size(390, 844));
 
@@ -457,7 +568,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Nova Turma'));
+    expect(find.widgetWithText(ElevatedButton, 'Nova Turma'), findsNothing);
+    await tester.tap(find.byTooltip('Nova turma'));
     await tester.pumpAndSettle();
 
     final fields = find.byType(TextFormField);
@@ -669,11 +781,48 @@ void main() {
       find.textContaining('Não foi possível conectar à API'),
       findsOneWidget,
     );
+    expect(
+      tester
+          .widget<FloatingActionButton>(find.byType(FloatingActionButton))
+          .onPressed,
+      isNull,
+    );
     expect(find.text('Pilates Solo Iniciante'), findsNothing);
     api.offline = false;
     await tester.tap(find.text('Tentar novamente'));
     await tester.pumpAndSettle();
     expect(find.text('Nenhuma turma cadastrada.'), findsOneWidget);
+    expect(
+      tester
+          .widget<FloatingActionButton>(find.byType(FloatingActionButton))
+          .onPressed,
+      isNotNull,
+    );
+  });
+
+  testWidgets('home action appears at full size after returning from agenda', (
+    tester,
+  ) async {
+    setTestScreenSize(tester, const Size(900, 900));
+    await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'initial home');
+    await tester.tap(find.text('Agenda').last);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'agenda');
+    await tester.tap(find.text('Início'));
+    await tester.pump();
+    expect(tester.takeException(), isNull, reason: 'return home');
+
+    final action = find.byType(FloatingActionButton);
+    final transition = find
+        .ancestor(of: action, matching: find.byType(ScaleTransition))
+        .first;
+    expect(tester.widget<ScaleTransition>(transition).scale.value, 1);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(find.byType(NewSessionScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('home-created sessions are added to the agenda', (tester) async {

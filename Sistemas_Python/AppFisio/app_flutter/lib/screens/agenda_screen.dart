@@ -182,6 +182,7 @@ class AgendaScreenState extends State<AgendaScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
+      floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
       body: SafeArea(
         child: Column(
           children: [
@@ -237,7 +238,7 @@ class AgendaScreenState extends State<AgendaScreen> {
         ),
       ),
       floatingActionButton: FloatingActionButton(
-        heroTag: 'agenda-create-session',
+        heroTag: null,
         onPressed: _openSessionForm,
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,

@@ -108,13 +108,14 @@ def build_analytics_page(page: ft.Page, sidebar: ft.Container, db_path: Path,
             col={"xs": 12, "sm": 6, "lg": 3},
             content=ft.Container(
                 content=ft.Column([
-                    ft.Row([ft.Text(title, size=12, weight=ft.FontWeight.W_600, color=TEXT),
-                            ft.Icon(icon, color=GREEN, size=22)],
-                           alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                    ft.Container(height=34, content=ft.Row(
+                        [ft.Text(title, size=12, weight=ft.FontWeight.W_600, color=TEXT, expand=True),
+                         ft.Icon(icon, color=GREEN, size=22)],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN)),
                     ft.Text(value, size=20, weight=ft.FontWeight.BOLD, color=TEXT),
                     ft.Text(subtitle, size=11, color=MUTED),
                 ], spacing=8),
-                height=110, padding=16, bgcolor="white", border_radius=8,
+                height=145, padding=16, bgcolor="white", border_radius=8,
                 border=ft.Border(left=ft.BorderSide(4, GREEN),
                                  top=ft.BorderSide(1, "#DDE3E1"),
                                  right=ft.BorderSide(1, "#DDE3E1"),
@@ -225,7 +226,7 @@ def build_analytics_page(page: ft.Page, sidebar: ft.Container, db_path: Path,
     table_panel = ft.Container(
         content=ft.Column([ft.Text("Top Produtos Mais Vendidos", size=14, weight=ft.FontWeight.W_600, color=TEXT),
                            ft.Text("Produtos com maior saída neste mês", size=11, color=MUTED),
-                           notice, ft.Row([table], scroll=ft.ScrollMode.AUTO)], spacing=6),
+                           notice, ft.Row([table], scroll=ft.ScrollMode.ALWAYS)], spacing=6),
         bgcolor="white", padding=16, border_radius=8, border=ft.Border.all(1, "#DDE3E1"),
     )
     main = ft.Container(

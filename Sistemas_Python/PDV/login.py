@@ -7,6 +7,7 @@ from contextlib import closing
 from pathlib import Path
 
 import flet as ft
+from users import ensure_user_status
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "db" / "cadastrosU.db"
@@ -87,11 +88,18 @@ async def main(page: ft.Page):
             page.update()
             return
 
-        with closing(sqlite3.connect(DB_PATH)) as conn:
-            result = conn.execute(
-                "SELECT * FROM cadastros_Usuarios WHERE email=? AND senha=?",
-                (email1, senha1),
-            ).fetchone()
+        try:
+            ensure_user_status(DB_PATH)
+            with closing(sqlite3.connect(DB_PATH)) as conn:
+                result = conn.execute(
+                    "SELECT id, nome, Tel, email, sexo, grau FROM cadastros_Usuarios "
+                    "WHERE email=? AND senha=? AND ativo=1",
+                    (email1, senha1),
+                ).fetchone()
+        except sqlite3.Error as exc:
+            email_login.error = f"Não foi possível acessar os usuários: {exc}"
+            page.update()
+            return
         if not result:
             email_login.error = "E-mail ou senha incorretos"
             senha_login.value = ""

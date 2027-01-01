@@ -111,6 +111,10 @@ class _PilatesAttendanceContentState extends State<PilatesAttendanceContent> {
       if (!mounted || generation != _generation) return;
       setState(() {
         _lessons = lessons;
+        final matching = lessons
+            .where((item) => item.date == _dateString)
+            .toList();
+        _lesson = matching.length == 1 ? matching.single : null;
         _loading = false;
       });
     } on SessionExpiredException {
@@ -135,12 +139,17 @@ class _PilatesAttendanceContentState extends State<PilatesAttendanceContent> {
       firstDate: DateTime(1900),
       lastDate: DateTime(2100),
     );
-    if (result != null && mounted) {
-      setState(() {
-        _date = result;
-        _lesson = null;
-      });
-    }
+    if (result != null && mounted) _setDate(result);
+  }
+
+  void _setDate(DateTime date) {
+    setState(() {
+      _date = DateUtils.dateOnly(date);
+      final matching = _lessons
+          .where((item) => item.date == _dateString)
+          .toList();
+      _lesson = matching.length == 1 ? matching.single : null;
+    });
   }
 
   Future<List<_PersonOption>> _options(bool historical) async {
@@ -337,6 +346,91 @@ class _PilatesAttendanceContentState extends State<PilatesAttendanceContent> {
     }
   }
 
+  Future<void> _markAllPresent() async {
+    final lesson = _lesson;
+    if (lesson == null || lesson.archived || _busy) return;
+    final changes = lesson.people
+        .where((person) => person.status != PilatesAttendanceStatus.present)
+        .toList();
+    if (changes.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Marcar todos como presentes?'),
+        content: Text(
+          '${changes.length} marcação(ões) serão alteradas para presente, '
+          'inclusive faltas, atrasos e justificativas existentes. '
+          'O histórico de alterações será preservado.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Confirmar'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => _busy = true);
+    var completed = 0;
+    try {
+      for (final person in changes) {
+        final updated = await ApiClient.instance.updatePilatesAttendance(
+          lesson.id,
+          person.id,
+          PilatesAttendanceStatus.present,
+        );
+        if (!mounted) return;
+        setState(() {
+          _lesson = updated;
+          _lessons = _lessons
+              .map((item) => item.id == updated.id ? updated : item)
+              .toList();
+        });
+        completed++;
+      }
+    } on SessionExpiredException {
+      if (mounted) returnToLogin(context);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      try {
+        final refreshed = await ApiClient.instance.getPilatesLesson(lesson.id);
+        if (!mounted) return;
+        setState(() {
+          _lesson = refreshed;
+          _lessons = _lessons
+              .map((item) => item.id == refreshed.id ? refreshed : item)
+              .toList();
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '$completed de ${changes.length} marcações confirmadas antes da '
+              'falha. Não foi possível concluir: ${error.message}',
+            ),
+          ),
+        );
+      } on SessionExpiredException {
+        if (mounted) returnToLogin(context);
+      } on ApiException catch (refreshError) {
+        if (mounted) {
+          setState(() {
+            _error =
+                '$completed de ${changes.length} marcações confirmadas antes '
+                'da falha: ${error.message} '
+                'Não foi possível atualizar a aula: ${refreshError.message}';
+          });
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _showHistory() async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -467,14 +561,61 @@ class _PilatesAttendanceContentState extends State<PilatesAttendanceContent> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final group = _group;
     final lesson = _lesson;
     final matching = _lessons
         .where((item) => item.date == _dateString)
         .toList();
+    const weekdays = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+    const months = [
+      'Jan',
+      'Fev',
+      'Mar',
+      'Abr',
+      'Mai',
+      'Jun',
+      'Jul',
+      'Ago',
+      'Set',
+      'Out',
+      'Nov',
+      'Dez',
+    ];
+    final dateLabel =
+        '${DateUtils.isSameDay(_date, DateTime.now()) ? 'Hoje • ' : ''}'
+        '${weekdays[_date.weekday - 1]}, '
+        '${_date.day.toString().padLeft(2, '0')} '
+        '${months[_date.month - 1]} ${_date.year}';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            Text(
+              'Frequência',
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: _loading || _busy ? null : _showHistory,
+              icon: const Icon(Icons.history, size: 18),
+              label: const Text('Histórico por pessoa'),
+              style: OutlinedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
         if (_loading)
           const Center(child: CircularProgressIndicator())
         else if (_error != null) ...[
@@ -484,24 +625,27 @@ class _PilatesAttendanceContentState extends State<PilatesAttendanceContent> {
             child: const Text('Tentar novamente'),
           ),
         ] else ...[
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _showHistory,
-            icon: const Icon(Icons.history),
-            label: const Text('Histórico por pessoa'),
-          ),
           if (_classes.isEmpty)
             const Text('Nenhuma turma cadastrada.')
           else
             DropdownButtonFormField<String>(
               initialValue: group?.id,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Turma'),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.fitness_center),
+                hintText: 'Selecionar turma',
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(),
+              ),
               items: _classes
                   .map(
                     (g) => DropdownMenuItem(
                       value: g.id,
                       child: Text(
-                        '${g.name}${g.archived ? ' • Arquivada' : ''}',
+                        '${g.name} • ${g.schedule}'
+                        '${g.archived ? ' • Arquivada' : ''}',
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   )
@@ -516,97 +660,405 @@ class _PilatesAttendanceContentState extends State<PilatesAttendanceContent> {
             ),
           if (group != null) ...[
             const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _pickDate,
-              icon: const Icon(Icons.calendar_today),
-              label: Text(
-                'Data: ${_date.day.toString().padLeft(2, '0')}/${_date.month.toString().padLeft(2, '0')}/${_date.year}',
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border.all(color: theme.colorScheme.outlineVariant),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Dia anterior',
+                    onPressed: _busy || !_date.isAfter(DateTime(1900))
+                        ? null
+                        : () => _setDate(
+                            DateTime(_date.year, _date.month, _date.day - 1),
+                          ),
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: _busy ? null : _pickDate,
+                      icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                      label: Text(
+                        dateLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      style: TextButton.styleFrom(
+                        foregroundColor: theme.colorScheme.onSurface,
+                        padding: EdgeInsets.zero,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Próximo dia',
+                    onPressed: _busy || !_date.isBefore(DateTime(2100))
+                        ? null
+                        : () => _setDate(
+                            DateTime(_date.year, _date.month, _date.day + 1),
+                          ),
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ],
               ),
             ),
             if (group.archived)
-              const Text('Turma arquivada: novos registros estão bloqueados.'),
-            if (!group.archived)
-              ElevatedButton.icon(
-                onPressed: _busy ? null : _createLesson,
-                icon: const Icon(Icons.add),
-                label: const Text('Nova aula'),
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: Text(
+                  'Turma arquivada: novos registros estão bloqueados.',
+                ),
               ),
             const SizedBox(height: 12),
-            if (matching.isEmpty)
-              const Text('Nenhuma aula nesta data.')
-            else ...[
-              const Text('Aulas nesta data'),
-              for (final item in matching)
-                ListTile(
-                  title: Text('Aula ${item.time ?? 'sem horário'}'),
-                  subtitle: Text('Identificador: ${item.id}'),
-                  selected: lesson?.id == item.id,
-                  leading: Icon(
-                    lesson?.id == item.id
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_unchecked,
-                  ),
-                  onTap: _busy ? null : () => setState(() => _lesson = item),
-                ),
-            ],
-            if (lesson != null) ...[
-              const SizedBox(height: 12),
-              if (!lesson.archived)
-                TextButton.icon(
-                  onPressed: _busy ? null : () => _addPeople(lesson),
-                  icon: const Icon(Icons.person_add_outlined),
-                  label: const Text('Adicionar pessoas à aula'),
-                ),
-              if (lesson.people.isEmpty)
-                const Text('Nenhuma pessoa na lista desta aula.')
-              else ...[
-                Text('Presentes: ${lesson.present} (atrasos: ${lesson.late})'),
-                Text(
-                  'Ausentes: ${lesson.absent} (justificadas: ${lesson.justified})',
-                ),
-                Text(
-                  'Total: ${lesson.people.length} • Pendentes: ${lesson.pending}',
-                ),
-                for (final person in lesson.people)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(person.name),
-                    subtitle: Text(
-                      '${person.kind == PilatesPersonKind.patient ? 'Paciente' : 'Participante'} • ${person.status?.label ?? 'Pendente'}',
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: 'Histórico de alterações',
-                          onPressed: _busy
-                              ? null
-                              : () => _showChanges(lesson, person),
-                          icon: const Icon(Icons.history),
-                        ),
-                        PopupMenuButton<PilatesAttendanceStatus>(
-                          tooltip: 'Marcar frequência',
-                          enabled:
-                              !_busy &&
-                              (!lesson.archived || person.status != null),
-                          onSelected: (status) => _mark(person, status),
-                          itemBuilder: (_) => PilatesAttendanceStatus.values
+            Row(
+              children: [
+                Expanded(
+                  child: matching.length > 1
+                      ? DropdownButtonFormField<String>(
+                          key: ValueKey(
+                            'attendance-lessons-${group.id}-$_dateString-${lesson?.id ?? ''}',
+                          ),
+                          initialValue: lesson?.id,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Aula nesta data',
+                            filled: true,
+                            fillColor: Colors.white,
+                            border: OutlineInputBorder(),
+                          ),
+                          items: matching
                               .map(
-                                (status) => PopupMenuItem(
-                                  value: status,
-                                  child: Text(status.label),
+                                (item) => DropdownMenuItem(
+                                  value: item.id,
+                                  child: Text(
+                                    'Aula ${item.time ?? 'sem horário'} • ${item.id}',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
                               )
                               .toList(),
+                          onChanged: _busy
+                              ? null
+                              : (id) {
+                                  if (id == null) return;
+                                  setState(() {
+                                    _lesson = matching.firstWhere(
+                                      (item) => item.id == id,
+                                    );
+                                  });
+                                },
+                        )
+                      : Text(
+                          matching.isEmpty
+                              ? 'Nenhuma aula nesta data.'
+                              : 'Aula ${matching.single.time ?? 'sem horário'}',
                         ),
-                      ],
+                ),
+                if (!group.archived) ...[
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _createLesson,
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Nova aula'),
+                  ),
+                ],
+              ],
+            ),
+            if (lesson != null) ...[
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  _AttendanceStat(
+                    key: const ValueKey('attendance-total'),
+                    label: 'Total',
+                    value: lesson.people.length,
+                    color: Colors.grey,
+                  ),
+                  const SizedBox(width: 8),
+                  _AttendanceStat(
+                    key: const ValueKey('attendance-present'),
+                    label: 'Presentes',
+                    value: lesson.present,
+                    color: Colors.green,
+                  ),
+                  const SizedBox(width: 8),
+                  _AttendanceStat(
+                    key: const ValueKey('attendance-absent'),
+                    label: 'Ausentes',
+                    value: lesson.absent,
+                    color: Colors.red,
+                  ),
+                  const SizedBox(width: 8),
+                  _AttendanceStat(
+                    key: const ValueKey('attendance-justified'),
+                    label: 'Justif.',
+                    value: lesson.justified,
+                    color: Colors.orange,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Presentes incluem atrasos (${lesson.late}) • '
+                'Ausentes incluem justificadas • Pendentes: ${lesson.pending}',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  Text(
+                    'Alunos (${lesson.people.length})',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-              ],
+                  TextButton(
+                    onPressed:
+                        _busy ||
+                            lesson.archived ||
+                            !lesson.people.any(
+                              (p) =>
+                                  p.status != PilatesAttendanceStatus.present,
+                            )
+                        ? null
+                        : _markAllPresent,
+                    child: const Text('Marcar todos como presentes'),
+                  ),
+                ],
+              ),
+              if (!lesson.archived)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _busy ? null : () => _addPeople(lesson),
+                    icon: const Icon(Icons.person_add_outlined, size: 18),
+                    label: const Text('Adicionar pessoas à aula'),
+                  ),
+                ),
+              if (lesson.people.isEmpty)
+                const Text('Nenhuma pessoa na lista desta aula.')
+              else
+                for (final person in lesson.people)
+                  _AttendancePersonCard(
+                    key: ValueKey('attendance-${person.id}'),
+                    person: person,
+                    lesson: lesson,
+                    enabled:
+                        !_busy && (!lesson.archived || person.status != null),
+                    historyEnabled: !_busy,
+                    onMark: (status) => _mark(person, status),
+                    onHistory: () => _showChanges(lesson, person),
+                  ),
+            ] else if (matching.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Text('Selecione uma aula para ver a frequência.'),
             ],
           ],
         ],
       ],
+    );
+  }
+}
+
+class _AttendanceStat extends StatelessWidget {
+  const _AttendanceStat({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final int value;
+  final MaterialColor color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: color == Colors.grey
+              ? Colors.white
+              : color.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: color == Colors.grey ? Colors.black54 : color.shade700,
+              ),
+            ),
+            Text(
+              '$value',
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: color == Colors.grey ? Colors.black87 : color.shade700,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AttendancePersonCard extends StatelessWidget {
+  const _AttendancePersonCard({
+    super.key,
+    required this.person,
+    required this.lesson,
+    required this.enabled,
+    required this.historyEnabled,
+    required this.onMark,
+    required this.onHistory,
+  });
+
+  final PilatesAttendancePerson person;
+  final PilatesLesson lesson;
+  final bool enabled;
+  final bool historyEnabled;
+  final ValueChanged<PilatesAttendanceStatus> onMark;
+  final VoidCallback onHistory;
+
+  static Color _statusColor(PilatesAttendanceStatus? status) =>
+      switch (status) {
+        PilatesAttendanceStatus.present => Colors.green.shade700,
+        PilatesAttendanceStatus.absent => Colors.red.shade700,
+        PilatesAttendanceStatus.late => Colors.blue.shade700,
+        PilatesAttendanceStatus.justified => Colors.orange.shade800,
+        null => Colors.grey.shade700,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final statusColor = _statusColor(person.status);
+    final info = Row(
+      children: [
+        CircleAvatar(
+          radius: 18,
+          backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.3),
+          foregroundColor: theme.colorScheme.primary,
+          child: Text(person.name.isEmpty ? '?' : person.name[0].toUpperCase()),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                person.name,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                '${person.status?.label ?? 'Pendente'} • '
+                '${person.kind == PilatesPersonKind.patient ? 'Paciente' : 'Participante'}',
+                style: theme.textTheme.bodySmall?.copyWith(color: statusColor),
+              ),
+              Text(
+                '${lesson.className} • ${lesson.time ?? 'Sem horário'}',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (status, letter) in [
+          (PilatesAttendanceStatus.present, 'P'),
+          (PilatesAttendanceStatus.absent, 'F'),
+          (PilatesAttendanceStatus.late, 'A'),
+          (PilatesAttendanceStatus.justified, 'J'),
+        ]) ...[
+          Tooltip(
+            message: status.label,
+            child: OutlinedButton(
+              onPressed: enabled ? () => onMark(status) : null,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(32, 36),
+                fixedSize: const Size(32, 36),
+                padding: EdgeInsets.zero,
+                backgroundColor: person.status == status
+                    ? _statusColor(status)
+                    : Colors.white,
+                foregroundColor: person.status == status
+                    ? Colors.white
+                    : theme.colorScheme.onSurface,
+                side: BorderSide(color: theme.colorScheme.outlineVariant),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              child: Text(letter),
+            ),
+          ),
+          const SizedBox(width: 4),
+        ],
+        IconButton(
+          tooltip: 'Histórico de alterações',
+          onPressed: historyEnabled ? onHistory : null,
+          icon: const Icon(Icons.history, size: 18),
+          visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
+          padding: EdgeInsets.zero,
+        ),
+      ],
+    );
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 310) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                info,
+                const SizedBox(height: 8),
+                Align(alignment: Alignment.centerRight, child: actions),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: info),
+              const SizedBox(width: 8),
+              actions,
+            ],
+          );
+        },
+      ),
     );
   }
 }

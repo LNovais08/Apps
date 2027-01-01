@@ -22,7 +22,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final List<Widget> _screens = [
     AgendaScreen(key: _agendaKey),
     PatientsScreen(onSessionCreated: _addSessionToAgenda),
-    const PilatesScreen(),
+    PilatesScreen(onCreateSession: _createSession),
   ];
 
   Future<void> _logout() async {
@@ -79,16 +79,17 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
+      floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
       body: _currentIndex == 0
           ? _HomeTab(
               onViewPatients: () => setState(() => _currentIndex = 2),
               onLogout: _logout,
             )
           : _screens[_currentIndex - 1],
-      floatingActionButton: _currentIndex == 1
+      floatingActionButton: _currentIndex == 1 || _currentIndex == 3
           ? null
           : FloatingActionButton(
-              heroTag: 'home-create-session',
+              heroTag: null,
               onPressed: _createSession,
               backgroundColor: primaryColor,
               foregroundColor: Colors.white,

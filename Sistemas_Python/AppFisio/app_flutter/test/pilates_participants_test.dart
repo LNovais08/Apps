@@ -1,7 +1,9 @@
 import 'dart:convert';
 
+import 'package:app_flutter/screens/home_screen.dart';
 import 'package:app_flutter/screens/pilates_participants_screen.dart';
 import 'package:app_flutter/screens/pilates_attendance_screen.dart';
+import 'package:app_flutter/screens/pilates_screen.dart';
 import 'package:app_flutter/services/api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -30,6 +32,11 @@ void main() {
         if (offline) throw http.ClientException('offline');
         if (request.method == 'GET' &&
             request.url.path.startsWith('/pilates/attendance/history/')) {
+          return http.Response('[]', 200);
+        }
+        if (request.method == 'GET' &&
+            (request.url.path == '/patients' ||
+                request.url.path == '/sessions')) {
           return http.Response('[]', 200);
         }
         if (request.method == 'GET' && request.url.path == '/pilates/classes') {
@@ -84,6 +91,56 @@ void main() {
   }
 
   for (final size in [const Size(390, 844), const Size(1100, 900)]) {
+    testWidgets('Pilates opens participant management directly at $size', (
+      tester,
+    ) async {
+      records.add({
+        'id': '1',
+        'name': 'Pessoa Teste',
+        'email': 'teste@example.com',
+        'phone': '000',
+        'class_name': 'Turma Teste',
+        'plan': 'Avulso',
+        'status': 'active',
+        'avatar_color': 0xFF6A4A9C,
+        'join_date': '2026-01-01',
+      });
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pilates').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Participantes').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Participantes do Pilates'), findsOneWidget);
+      expect(find.text('Pessoa Teste'), findsOneWidget);
+      expect(find.text('Todos os Participantes'), findsNothing);
+      expect(
+        find.text('Ver Gerenciamento Completo de Participantes'),
+        findsNothing,
+      );
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Novo Participante'), findsOneWidget);
+      Navigator.of(tester.element(find.byType(BottomSheet).last)).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Participantes do Pilates'), findsNothing);
+      expect(find.text('Nenhuma turma cadastrada.'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+      expect(find.byTooltip('Nova turma'), findsOneWidget);
+      await tester.tap(find.byTooltip('Nova turma'));
+      await tester.pumpAndSettle();
+      expect(find.text('Criar turma'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     for (final screen in <String, Widget>{
       'participantes': const PilatesParticipantsScreen(),
       'frequência': const PilatesAttendanceScreen(),
@@ -118,6 +175,31 @@ void main() {
       });
     }
   }
+
+  testWidgets('class action appears at full size when returning to classes', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home: PilatesScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Participantes').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pump();
+
+    final action = find.byTooltip('Nova turma');
+    final transition = find
+        .ancestor(of: action, matching: find.byType(ScaleTransition))
+        .first;
+    expect(tester.widget<ScaleTransition>(transition).scale.value, 1);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(find.text('Criar turma'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('empty and offline participant lists are distinguished', (
     tester,
@@ -171,6 +253,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Nenhuma frequência encontrada.'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.edit));
+    await tester.pump();
+    final saveAction = find.widgetWithText(
+      FloatingActionButton,
+      'Salvar Alterações',
+    );
+    final transition = find
+        .ancestor(of: saveAction, matching: find.byType(ScaleTransition))
+        .first;
+    expect(tester.widget<ScaleTransition>(transition).scale.value, 1);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'Pessoa Alterada');
     await tester.tap(find.byIcon(Icons.check));

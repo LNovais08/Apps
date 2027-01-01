@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:app_flutter/widgets/custom_button.dart';
 import 'package:app_flutter/screens/pilates_participants_screen.dart';
 import 'package:app_flutter/screens/pilates_attendance_screen.dart';
 import 'package:app_flutter/screens/pilates_class_enrollments_screen.dart';
@@ -7,8 +6,20 @@ import 'package:app_flutter/models/pilates_class.dart';
 import 'package:app_flutter/services/api_client.dart';
 import 'package:app_flutter/widgets/form_submission.dart';
 
+enum _ClassAvailabilityFilter {
+  all('Todos'),
+  available('Disponíveis'),
+  unavailable('Indisponíveis');
+
+  const _ClassAvailabilityFilter(this.label);
+
+  final String label;
+}
+
 class PilatesScreen extends StatefulWidget {
-  const PilatesScreen({super.key});
+  const PilatesScreen({super.key, this.onCreateSession});
+
+  final VoidCallback? onCreateSession;
 
   @override
   State<PilatesScreen> createState() => _PilatesScreenState();
@@ -17,10 +28,20 @@ class PilatesScreen extends StatefulWidget {
 class _PilatesScreenState extends State<PilatesScreen> {
   int _selectedIndex = 0;
   List<PilatesClass> _realClasses = [];
+  final TextEditingController _classSearchController = TextEditingController();
+  String _classSearchQuery = '';
+  _ClassAvailabilityFilter _classAvailabilityFilter =
+      _ClassAvailabilityFilter.all;
   bool _showArchived = false;
   bool _loadingClasses = true;
   String? _classError;
   int _loadGeneration = 0;
+
+  void _selectTab(int index) {
+    if (_selectedIndex == index) return;
+    setState(() => _selectedIndex = index);
+  }
+
   final List<_PilatesMenuItem> _menuItems = [
     _PilatesMenuItem(
       index: 0,
@@ -58,6 +79,12 @@ class _PilatesScreenState extends State<PilatesScreen> {
     _loadClasses();
   }
 
+  @override
+  void dispose() {
+    _classSearchController.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadClasses() async {
     final generation = ++_loadGeneration;
     setState(() {
@@ -92,6 +119,7 @@ class _PilatesScreenState extends State<PilatesScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
+      floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
       body: SafeArea(
         child: Row(
           children: [
@@ -100,6 +128,27 @@ class _PilatesScreenState extends State<PilatesScreen> {
           ],
         ),
       ),
+      floatingActionButton: _selectedIndex == 0
+          ? FloatingActionButton(
+              heroTag: null,
+              tooltip: 'Nova turma',
+              onPressed: _loadingClasses || _classError != null
+                  ? null
+                  : () => _showNewClassDialog(),
+              backgroundColor: primaryColor,
+              foregroundColor: Colors.white,
+              child: const Icon(Icons.add),
+            )
+          : widget.onCreateSession != null && _selectedIndex != 1
+          ? FloatingActionButton(
+              heroTag: null,
+              tooltip: 'Nova sessão',
+              onPressed: widget.onCreateSession,
+              backgroundColor: primaryColor,
+              foregroundColor: Colors.white,
+              child: const Icon(Icons.add),
+            )
+          : null,
       bottomNavigationBar: !isTablet
           ? _buildBottomNavigation(theme, primaryColor)
           : null,
@@ -178,7 +227,7 @@ class _PilatesScreenState extends State<PilatesScreen> {
                 return _SideMenuItem(
                   item: item,
                   isSelected: isSelected,
-                  onTap: () => setState(() => _selectedIndex = item.index),
+                  onTap: () => _selectTab(item.index),
                 );
               },
             ),
@@ -240,7 +289,7 @@ class _PilatesScreenState extends State<PilatesScreen> {
               final isSelected = _selectedIndex == item.index;
               return Expanded(
                 child: InkWell(
-                  onTap: () => setState(() => _selectedIndex = item.index),
+                  onTap: () => _selectTab(item.index),
                   borderRadius: BorderRadius.circular(16),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
@@ -297,6 +346,12 @@ class _PilatesScreenState extends State<PilatesScreen> {
   }
 
   Widget _buildContent(ThemeData theme, Color primaryColor, bool isTablet) {
+    if (_selectedIndex == 1) {
+      return PilatesParticipantsScreen(onBack: () => _selectTab(0));
+    }
+    if (_selectedIndex == 0) {
+      return _buildClassesTab(theme);
+    }
     final item = _menuItems[_selectedIndex];
 
     return Container(
@@ -304,7 +359,7 @@ class _PilatesScreenState extends State<PilatesScreen> {
       child: Column(
         children: [
           // Header da tela (apenas no tablet ou quando não há navegação lateral)
-          if (isTablet)
+          if (isTablet && _selectedIndex != 2)
             Container(
               padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
               color: Colors.white,
@@ -349,7 +404,12 @@ class _PilatesScreenState extends State<PilatesScreen> {
           // Conteúdo principal
           Expanded(
             child: SingleChildScrollView(
-              padding: EdgeInsets.all(isTablet ? 24 : 16),
+              padding: EdgeInsets.fromLTRB(
+                isTablet ? 24 : 16,
+                isTablet ? 24 : 16,
+                isTablet ? 24 : 16,
+                _selectedIndex == 0 || widget.onCreateSession != null ? 88 : 16,
+              ),
               child: _buildTabContent(item.index, theme, primaryColor),
             ),
           ),
@@ -375,10 +435,6 @@ class _PilatesScreenState extends State<PilatesScreen> {
 
   Widget _buildTabContent(int index, ThemeData theme, Color primaryColor) {
     switch (index) {
-      case 0:
-        return _buildClassesTab(theme);
-      case 1:
-        return _buildParticipantsTab(theme);
       case 2:
         return const PilatesAttendanceScreen(embedded: true);
       case 3:
@@ -490,128 +546,174 @@ class _PilatesScreenState extends State<PilatesScreen> {
   }
 
   Widget _buildClassesTab(ThemeData theme) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Turmas',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            CustomButton(
-              text: 'Nova Turma',
-              onPressed: _loadingClasses || _classError != null
-                  ? null
-                  : () => _showNewClassDialog(),
-              prefixIcon: const Icon(Icons.add, size: 18),
-              width: 220,
-              height: 40,
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment(value: false, label: Text('Ativas')),
-            ButtonSegment(value: true, label: Text('Arquivadas')),
-          ],
-          selected: {_showArchived},
-          onSelectionChanged: (value) {
-            setState(() => _showArchived = value.first);
-            _loadClasses();
-          },
-        ),
-        const SizedBox(height: 16),
-        if (_loadingClasses)
-          const Center(child: CircularProgressIndicator())
-        else if (_classError != null)
-          Column(
-            children: [
-              Text(_classError!, textAlign: TextAlign.center),
-              TextButton(
-                onPressed: _loadClasses,
-                child: const Text('Tentar novamente'),
-              ),
-            ],
-          )
-        else if (_realClasses.isEmpty)
-          Text(
-            _showArchived
-                ? 'Nenhuma turma arquivada.'
-                : 'Nenhuma turma cadastrada.',
-          )
-        else
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: _realClasses.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (context, index) {
-              return _ClassCard(
-                pilatesClass: _realClasses[index],
-                onTap: () => _showClassDetails(_realClasses[index]),
-              );
-            },
-          ),
-      ],
-    );
-  }
+    final query = _classSearchQuery.trim().toLowerCase();
+    final classes = _realClasses.where((group) {
+      final matchesSearch =
+          query.isEmpty ||
+          group.name.toLowerCase().contains(query) ||
+          group.instructor.toLowerCase().contains(query) ||
+          group.schedule.toLowerCase().contains(query);
+      final available =
+          !group.archived && group.participantCount < group.capacity;
+      final matchesAvailability = switch (_classAvailabilityFilter) {
+        _ClassAvailabilityFilter.all => true,
+        _ClassAvailabilityFilter.available => available,
+        _ClassAvailabilityFilter.unavailable => !available,
+      };
+      return matchesSearch && matchesAvailability;
+    }).toList();
+    final hasFilters =
+        query.isNotEmpty ||
+        _classAvailabilityFilter != _ClassAvailabilityFilter.all;
+    final primaryColor = theme.colorScheme.primary;
 
-  // ========== PARTICIPANTES ==========
-  Widget _buildParticipantsTab(ThemeData theme) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'Todos os Participantes',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            CustomButton(
-              text: 'Adicionar',
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const PilatesParticipantsScreen(),
+    return Container(
+      color: theme.scaffoldBackgroundColor,
+      child: Column(
+        children: [
+          Container(
+            color: Colors.white,
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Column(
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Turmas',
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: theme.colorScheme.onSurface,
+                    ),
                   ),
-                );
-              },
-              prefixIcon: const Icon(Icons.person_add, size: 18),
-              width: 130,
-              height: 40,
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        // Botão para acessar tela completa de participantes
-        SizedBox(
-          width: double.infinity,
-          child: CustomButton(
-            text: 'Ver Gerenciamento Completo de Participantes',
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const PilatesParticipantsScreen(),
                 ),
-              );
-            },
-            isOutlined: true,
-            prefixIcon: const Icon(Icons.people, size: 18),
-            height: 48,
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _classSearchController,
+                  decoration: InputDecoration(
+                    hintText: 'Buscar turma...',
+                    prefixIcon: Icon(
+                      Icons.search,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                    ),
+                    suffixIcon: _classSearchQuery.isNotEmpty
+                        ? IconButton(
+                            tooltip: 'Limpar busca',
+                            icon: const Icon(Icons.clear),
+                            onPressed: () {
+                              _classSearchController.clear();
+                              setState(() => _classSearchQuery = '');
+                            },
+                          )
+                        : null,
+                  ),
+                  onChanged: (value) =>
+                      setState(() => _classSearchQuery = value),
+                ),
+                const SizedBox(height: 12),
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Ativas')),
+                    ButtonSegment(value: true, label: Text('Arquivadas')),
+                  ],
+                  selected: {_showArchived},
+                  onSelectionChanged: (value) {
+                    if (value.first == _showArchived) return;
+                    setState(() => _showArchived = value.first);
+                    _loadClasses();
+                  },
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 36,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _ClassAvailabilityFilter.values.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final filter = _ClassAvailabilityFilter.values[index];
+                      final selected = filter == _classAvailabilityFilter;
+                      return FilterChip(
+                        label: Text(filter.label),
+                        selected: selected,
+                        onSelected: (_) =>
+                            setState(() => _classAvailabilityFilter = filter),
+                        selectedColor: primaryColor.withValues(alpha: 0.15),
+                        checkmarkColor: primaryColor,
+                        labelStyle: TextStyle(
+                          color: selected
+                              ? primaryColor
+                              : theme.colorScheme.onSurface.withValues(
+                                  alpha: 0.7,
+                                ),
+                          fontWeight: selected
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                        ),
+                        side: BorderSide(
+                          color: selected
+                              ? primaryColor
+                              : theme.colorScheme.outline.withValues(
+                                  alpha: 0.3,
+                                ),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+          Expanded(
+            child: _loadingClasses
+                ? const Center(child: CircularProgressIndicator())
+                : _classError != null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(_classError!, textAlign: TextAlign.center),
+                          TextButton(
+                            onPressed: _loadClasses,
+                            child: const Text('Tentar novamente'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : classes.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        hasFilters
+                            ? 'Nenhuma turma encontrada.'
+                            : _showArchived
+                            ? 'Nenhuma turma arquivada.'
+                            : 'Nenhuma turma cadastrada.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+                    itemCount: classes.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      final group = classes[index];
+                      return _ClassCard(
+                        pilatesClass: group,
+                        onTap: () => _showClassDetails(group),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1557,105 +1659,83 @@ class _ClassCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-          border: Border.all(color: pilatesClass.color.withValues(alpha: 0.2)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: pilatesClass.color.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.fitness_center,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 24,
+                backgroundColor: pilatesClass.color.withValues(alpha: 0.1),
+                child: Text(
+                  pilatesClass.name.isNotEmpty
+                      ? pilatesClass.name[0].toUpperCase()
+                      : '?',
+                  style: TextStyle(
                     color: pilatesClass.color,
-                    size: 22,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 18,
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        pilatesClass.name,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      pilatesClass.name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onSurface,
                       ),
-                      Text(
-                        pilatesClass.instructor,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.6,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: (pilatesClass.archived ? Colors.grey : Colors.green)
-                        .withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    pilatesClass.archived ? 'Arquivada' : 'Ativa',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: pilatesClass.archived ? Colors.grey : Colors.green,
-                      fontWeight: FontWeight.w600,
                     ),
-                  ),
+                    const SizedBox(height: 2),
+                    Text(
+                      pilatesClass.instructor,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.6,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    _ClassInfoItem(
+                      icon: Icons.access_time,
+                      label: pilatesClass.schedule,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                    ),
+                    const SizedBox(height: 2),
+                    _ClassInfoItem(
+                      icon: Icons.people_outline,
+                      label:
+                          '${(pilatesClass.capacity - pilatesClass.participantCount).clamp(0, pilatesClass.capacity)} vagas • ${pilatesClass.archived || pilatesClass.participantCount >= pilatesClass.capacity ? 'Indisponível' : 'Disponível'}',
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: _ClassInfoItem(
-                    icon: Icons.calendar_today,
-                    label: pilatesClass.schedule,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: _ClassInfoItem(
-                    icon: Icons.people,
-                    label:
-                        '${(pilatesClass.capacity - pilatesClass.participantCount).clamp(0, pilatesClass.capacity)} vagas • ${pilatesClass.archived || pilatesClass.participantCount >= pilatesClass.capacity ? 'Indisponível' : 'Disponível'}',
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                  ),
-                ),
-              ],
-            ),
-          ],
+              ),
+              Icon(
+                Icons.chevron_right,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+              ),
+            ],
+          ),
         ),
       ),
     );

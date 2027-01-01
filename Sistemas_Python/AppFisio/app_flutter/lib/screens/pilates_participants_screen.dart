@@ -8,7 +8,9 @@ import 'package:app_flutter/services/api_client.dart';
 import 'package:app_flutter/widgets/form_submission.dart';
 
 class PilatesParticipantsScreen extends StatefulWidget {
-  const PilatesParticipantsScreen({super.key});
+  const PilatesParticipantsScreen({super.key, this.onBack});
+
+  final VoidCallback? onBack;
 
   @override
   State<PilatesParticipantsScreen> createState() =>
@@ -116,6 +118,7 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
+      floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
       body: SafeArea(
         child: Column(
           children: [
@@ -135,6 +138,7 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
         ),
       ),
       floatingActionButton: FloatingActionButton(
+        heroTag: null,
         onPressed: _isLoading || _error != null
             ? null
             : _showAddParticipantDialog,
@@ -156,7 +160,10 @@ class _PilatesParticipantsScreenState extends State<PilatesParticipantsScreen> {
       color: Colors.white,
       child: Row(
         children: [
-          if (ModalRoute.of(context)?.canPop == true) const BackButton(),
+          if (widget.onBack != null)
+            BackButton(onPressed: widget.onBack)
+          else if (ModalRoute.of(context)?.canPop == true)
+            const BackButton(),
           Container(
             width: 48,
             height: 48,

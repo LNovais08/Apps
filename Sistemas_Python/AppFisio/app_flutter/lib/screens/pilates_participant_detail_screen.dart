@@ -208,6 +208,7 @@ class PilatesParticipantDetailScreenState
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
+      floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
       body: CustomScrollView(
         slivers: [
           // App Bar with participant header
@@ -366,6 +367,7 @@ class PilatesParticipantDetailScreenState
       ),
       floatingActionButton: _isEditing
           ? FloatingActionButton.extended(
+              heroTag: null,
               onPressed: _isSaving ? null : _saveChanges,
               backgroundColor: primaryColor,
               foregroundColor: Colors.white,

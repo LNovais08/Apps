@@ -51,6 +51,8 @@ def ensure_sale_columns(db_path: Path) -> None:
                 raise sqlite3.OperationalError("Tabela Estoque não encontrada")
             if "categoria" not in stock_columns:
                 conn.execute("ALTER TABLE Estoque ADD COLUMN Categoria TEXT")
+            if "ativo" not in stock_columns:
+                conn.execute("ALTER TABLE Estoque ADD COLUMN Ativo INTEGER NOT NULL DEFAULT 1")
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS Itens_Venda ("
                 "id INTEGER PRIMARY KEY, venda_id INTEGER NOT NULL, produto_id INTEGER, "
@@ -93,7 +95,7 @@ def save_sale_items(conn: sqlite3.Connection, sale_id: int, items: list, total: 
         cents[index] += 1
     for item, amount in zip(items, cents):
         stock = conn.execute(
-            "SELECT id, Categoria FROM Estoque WHERE Produto = ?", (item[1],)
+            "SELECT id, Categoria FROM Estoque WHERE id = ?", (item[0],)
         ).fetchone()
         if stock is None:
             raise ValueError(f"Produto não encontrado no estoque: {item[1]}")
@@ -119,7 +121,7 @@ def load_analytics(db_path: Path, month: date, today: date) -> Analytics:
             "((substr(Data, 1, 10) >= ? AND substr(Data, 1, 10) < ?) OR substr(Data, 1, 10) = ?)",
             (previous.isoformat(), next_month.isoformat(), today.isoformat()),
         ).fetchall()
-        products_count = conn.execute("SELECT COUNT(*) FROM Estoque").fetchone()[0]
+        products_count = conn.execute("SELECT COUNT(*) FROM Estoque WHERE Ativo=1").fetchone()[0]
         rows = conn.execute(
             "SELECT i.produto, COALESCE(NULLIF(TRIM(i.categoria), ''), 'Sem categoria'), "
             "i.quantidade, i.valor_total, e.Quantidade "
@@ -176,7 +178,7 @@ def load_dashboard(db_path: Path, today: date, search: str = "") -> DashboardDat
             (today.isoformat(), yesterday.isoformat()),
         ).fetchall()
         low_stock_count = conn.execute(
-            "SELECT COUNT(*) FROM Estoque WHERE Quantidade <= ?", (LOW_STOCK_LIMIT,)
+            "SELECT COUNT(*) FROM Estoque WHERE Ativo=1 AND Quantidade <= ?", (LOW_STOCK_LIMIT,)
         ).fetchone()[0]
         query = """
             SELECT id, Data, Horario, Cliente, Quantidade_Itens,

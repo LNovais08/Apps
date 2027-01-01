@@ -15,6 +15,9 @@ from analytics_view import build_analytics_page
 from dashboard import LOW_STOCK_LIMIT, ensure_sale_columns, format_currency, load_dashboard, save_sale_items
 from pdv_utils import calculate_total, parse_money
 from pdv_utils import validate_cpf as validate_cpf_value
+from users import ensure_user_status
+from users_view import build_users_page
+from products_view import build_products_page
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = BASE_DIR / "db" / "cadastrosU.db"
@@ -29,11 +32,13 @@ class App:
         # Centralizar a janela na tela
         self.page.padding = 0
         self.page.window.resizable = True
+        self.page.window.on_event = self.on_window_event
         self.page.window.min_width = 760
         self.page.window.min_height = 650
         self.page.bgcolor = "#F3F7F4"
         self.background_image = None
         self.current_page = None  # Armazenará a página atualmente visível
+        self.sale_in_progress = False
 
         # Ler as informações do usuário do arquivo temporário
         if not TEMP_USER_PATH.exists():
@@ -43,6 +48,7 @@ class App:
         self.user_info = user_info
         self.is_admin = user_info["grau"] == "Admin"
         ensure_sale_columns(DB_PATH)
+        ensure_user_status(DB_PATH)
         self.analytics_picker = ft.FilePicker()
         self.page.services.append(self.analytics_picker)
 
@@ -74,44 +80,76 @@ class App:
         self.show_home(None)
 
     #MOSTRAR AS PAGINAS DE FORMA CORRETA
+    def on_window_event(self, event):
+        if event.type == ft.WindowEventType.CLOSE and self.sale_in_progress:
+            self.can_leave_sale()
+
+    def can_leave_sale(self):
+        if not self.sale_in_progress:
+            return True
+        self.page.show_dialog(ft.AlertDialog(
+            title=ft.Text("Venda em andamento"),
+            content=ft.Text("Conclua ou cancele a venda antes de sair do caixa."),
+            actions=[ft.TextButton("Continuar venda", on_click=lambda e: self.page.pop_dialog())],
+        ))
+        return False
+
     def show_pdv(self, e):
+        if not self.can_leave_sale():
+            return
         self.hide_background_image()
         if self.current_page:
             self.page.controls.remove(self.current_page)  # Remove a página atual
             self.current_page.visible = False  # Esconde a página atual, se existir
-        self.current_page = self.create_pdv_page()
+        self.current_page = self.create_home_page(cash=True)
+        self.page.appbar = None
         self.page.add(self.current_page)
         self.page.update()
 
     async def closepdv(self, e):
+        if not self.can_leave_sale():
+            return
         script_path = BASE_DIR / "login.py"
         subprocess.Popen([sys.executable, str(script_path)], cwd=BASE_DIR)
         await self.page.window.close()
     
     def show_cadastro_usuario(self, e):
+        if not self.is_admin:
+            return
+        if not self.can_leave_sale():
+            return
         self.hide_background_image()
         if self.current_page:
             self.page.controls.remove(self.current_page)  # Remove a página atual
             self.current_page.visible = False
-        self.current_page = self.create_cadastro_usuario_page()
+        self.current_page = self.create_home_page(users=True)
+        self.page.appbar = None
         self.page.add(self.current_page)
         self.page.update()
 
     def show_cadastro_produto(self, e):
+        if not self.is_admin:
+            return
+        if not self.can_leave_sale():
+            return
         self.hide_background_image()
         if self.current_page:
             self.page.controls.remove(self.current_page)  # Remove a página atual
             self.current_page.visible = False
-        self.current_page = self.create_cadastro_produto_page()
+        self.current_page = self.create_home_page(products=True)
+        self.page.appbar = None
         self.page.add(self.current_page)
         self.page.update()
 
     def show_vendas(self, e):
+        if not self.can_leave_sale():
+            return
         self.hide_background_image()
         if self.current_page:
             self.page.controls.remove(self.current_page)  # Remove a página atual
             self.current_page.visible = False
-        self.current_page = self.create_vendas_page()
+        self.current_page = self.create_home_page(reports=True)
+        self.page.appbar = None
         self.page.add(self.current_page)
         self.page.update()
 
@@ -123,6 +161,8 @@ class App:
             self.show_landing(True)
 
     def show_landing(self, analytics):
+        if not self.can_leave_sale():
+            return
         if self.current_page:
             self.page.controls.remove(self.current_page)  # Remove a página atual
             self.current_page.visible = False  # Esconde a página atual, se existir
@@ -145,7 +185,7 @@ class App:
                                     str(self.user_info.get("nome") or "Usuário"),
                                     self.analytics_picker)
 
-    def create_home_page(self, analytics=False):
+    def create_home_page(self, analytics=False, cash=False, users=False, products=False, reports=False):
         verde = "#24684F"
         texto = "#142032"
         secundario = "#59636D"
@@ -168,16 +208,16 @@ class App:
             )
 
         nav: list[ft.Control] = [
-            nav_item("Início", ft.Icons.HOME_OUTLINED, self.show_home, selected=not analytics),
+            nav_item("Início", ft.Icons.HOME_OUTLINED, self.show_home, selected=not analytics and not cash and not users and not products and not reports),
             nav_item("Dashboard", ft.Icons.DASHBOARD_OUTLINED, self.show_dashboard,
                      selected=analytics, disabled=not self.is_admin),
-            nav_item("PDV / Caixa", ft.Icons.SHOPPING_CART_OUTLINED, self.show_pdv),
+            nav_item("PDV / Caixa", ft.Icons.SHOPPING_CART_OUTLINED, self.show_pdv, selected=cash),
         ]
         if self.is_admin:
             nav.extend([
-                nav_item("Produtos", ft.Icons.INVENTORY_2_OUTLINED, self.show_cadastro_produto),
-                nav_item("Usuários", ft.Icons.PEOPLE_OUTLINED, self.show_cadastro_usuario),
-                nav_item("Relatórios", ft.Icons.BAR_CHART, self.show_vendas),
+                nav_item("Produtos", ft.Icons.INVENTORY_2_OUTLINED, self.show_cadastro_produto, selected=products),
+                nav_item("Usuários", ft.Icons.PEOPLE_OUTLINED, self.show_cadastro_usuario, selected=users),
+                nav_item("Relatórios", ft.Icons.BAR_CHART, self.show_vendas, selected=reports),
             ])
         nav.append(nav_item("Configurações", ft.Icons.SETTINGS_OUTLINED, None, disabled=True))
         sidebar = ft.Container(
@@ -217,6 +257,20 @@ class App:
             ),
         )
 
+        if reports:
+            return ft.Container(content=ft.Row([
+                sidebar, self.create_vendas_page()
+            ], spacing=0, expand=True), expand=True)
+        if products:
+            return ft.Container(content=ft.Row([
+                sidebar, self.create_cadastro_produto_page()
+            ], spacing=0, expand=True), expand=True)
+        if users:
+            return ft.Container(content=ft.Row([
+                sidebar, self.create_cadastro_usuario_page()
+            ], spacing=0, expand=True), expand=True)
+        if cash:
+            return self.create_pdv_page(sidebar)
         if analytics:
             return self.create_analytics_page(sidebar)
 
@@ -385,7 +439,7 @@ class App:
                                     alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                                 ),
                                 feedback,
-                                ft.Row([sales_table], scroll=ft.ScrollMode.AUTO),
+                                ft.Row([sales_table], scroll=ft.ScrollMode.ALWAYS),
                             ],
                             spacing=14,
                         ),
@@ -414,33 +468,31 @@ class App:
         )
     
     #CRIANDO A PAGINA PDV
-    def create_pdv_page(self):
+    def create_pdv_page(self, sidebar=None):
         # Exemplo de criação da página PDV
         items = []
 
         def update_total():
             total = calculate_total(items, desconto_value.value)
-            total_text.value = f"Total: R$ {total:.2f}".replace(".", ",")
+            subtotal = calculate_total(items)
+            subtotal_text.value = format_currency(subtotal)
+            discount_text.value = format_currency(subtotal - total)
+            total_text.value = format_currency(total)
+            count_text.value = f"{len(items)} itens no carrinho"
+            self.sale_in_progress = bool(items)
+            self.page.window.prevent_close = self.sale_in_progress
             self.page.update()
 
-        def adjust_stock(produto, quantidade_delta):
+        def adjust_stock(product_id, quantidade_delta):
             with closing(sqlite3.connect(DB_PATH)) as conn:
                 with conn:
-                    cursor = conn.cursor()
-                    cursor.execute(
-                        "SELECT Quantidade FROM Estoque WHERE Produto = ?",
-                        (produto,),
+                    result = conn.execute(
+                        "UPDATE Estoque SET Quantidade = Quantidade + ? "
+                        "WHERE id = ? AND Quantidade + ? >= 0 AND (? >= 0 OR Ativo=1)",
+                        (quantidade_delta, product_id, quantidade_delta, quantidade_delta),
                     )
-                    result = cursor.fetchone()
-                    if result is None:
-                        raise ValueError("Produto nao encontrado no estoque")
-                    nova_quantidade = int(result[0]) + int(quantidade_delta)
-                    if nova_quantidade < 0:
-                        raise ValueError("Estoque insuficiente")
-                    cursor.execute(
-                        "UPDATE Estoque SET Quantidade = ? WHERE Produto = ?",
-                        (nova_quantidade, produto),
-                    )
+                    if result.rowcount != 1:
+                        raise ValueError("Produto não encontrado ou estoque insuficiente")
 
         def add_to_list(e):
             if Codigo.value and Produto.value and txt_valor.value and txt_number.value.isdigit():
@@ -456,10 +508,13 @@ class App:
                     self.page.update()
                     return
 
-                produto = unidecode.unidecode(Produto.value).strip()
                 try:
-                    adjust_stock(produto, -qtd)
-                except ValueError as exc:
+                    with closing(sqlite3.connect(DB_PATH)) as conn:
+                        stock_product = conn.execute("SELECT Produto FROM Estoque WHERE id = ? AND Ativo=1", (Codigo.value,)).fetchone()
+                    if stock_product is None or stock_product[0] != unidecode.unidecode(Produto.value).strip():
+                        raise ValueError("Selecione um produto válido pela busca.")
+                    adjust_stock(Codigo.value, -qtd)
+                except (ValueError, sqlite3.Error) as exc:
                     def close_modal(e):
                         self.page.pop_dialog()
                     modal = ft.AlertDialog(
@@ -475,7 +530,7 @@ class App:
                 update_table()
                 Codigo.value = ""
                 Produto.value = ""
-                txt_number.value = ""
+                txt_number.value = "1"
                 txt_valor.value = ""
                 txt_number.error = None
                 txt_valor.error = None
@@ -489,8 +544,12 @@ class App:
         def delete_item(index):
             def delete_click(e):
                 item = items[index]
-                produto = unidecode.unidecode(item[1]).strip()
-                adjust_stock(produto, int(item[2]))
+                try:
+                    adjust_stock(item[0], int(item[2]))
+                except (sqlite3.Error, ValueError) as exc:
+                    self.page.show_dialog(ft.AlertDialog(title=ft.Text(f"Não foi possível remover o item: {exc}"),
+                        actions=[ft.TextButton("OK", on_click=lambda event: self.page.pop_dialog())]))
+                    return
                 items.pop(index)
                 update_table()
                 update_total()
@@ -500,8 +559,12 @@ class App:
         def edit_item(index):
             def edit_click(e):
                 item = items[index]
-                produto = unidecode.unidecode(item[1]).strip()
-                adjust_stock(produto, int(item[2]))
+                try:
+                    adjust_stock(item[0], int(item[2]))
+                except (sqlite3.Error, ValueError) as exc:
+                    self.page.show_dialog(ft.AlertDialog(title=ft.Text(f"Não foi possível editar o item: {exc}"),
+                        actions=[ft.TextButton("OK", on_click=lambda event: self.page.pop_dialog())]))
+                    return
                 Codigo.value, Produto.value, txt_number.value, txt_valor.value = item
                 items.pop(index)
                 update_table()
@@ -514,8 +577,8 @@ class App:
                 row_color = "#FFFFFF" if index % 2 == 0 else "#F5F9F6"
                 rows.append(ft.DataRow(
                     cells=[
-                        ft.DataCell(ft.Text(cell, color=ft.Colors.BLACK)) for cell in row
-                    ] + [
+                        ft.DataCell(ft.Text(cell, size=12, color=ft.Colors.BLACK)) for cell in row
+                    ] + [ft.DataCell(ft.Text(format_currency(parse_money(row[2]) * parse_money(row[3])), size=12)),
                         ft.DataCell(
                             ft.Row(
                                 controls=[
@@ -540,14 +603,20 @@ class App:
                 )
                 self.page.show_dialog(modal)
                 return
-            selected_payment = ft.RadioGroup(
-                content=ft.Column([
-                    ft.Radio(value="cartao", label="Cartão"),
-                    ft.Radio(value="dinheiro", label="Dinheiro"),
-                    ft.Radio(value="pix", label="Pix"),
-                ], width=300)  # Define a largura do grupo de rádio
-            )
-
+            if cpf_value.value and not validate_cpf_value(cpf_value.value):
+                cpf_value.error = "CPF inválido"
+                self.page.update()
+                return
+            try:
+                if cpf_value.value:
+                    buscador(e)
+                else:
+                    desconto_value.value = "00.00%"
+                update_total()
+            except sqlite3.Error as exc:
+                self.page.show_dialog(ft.AlertDialog(title=ft.Text(f"Não foi possível consultar o desconto: {exc}"),
+                    actions=[ft.TextButton("OK", on_click=lambda event: self.page.pop_dialog())]))
+                return
             def on_ok_click(e):
                 if not selected_payment.value:
                     second_modal = ft.AlertDialog(
@@ -564,12 +633,11 @@ class App:
                     title=ft.Text("Confirmar Pagamento"),
                     content=ft.Text(f"Forma de Pagamento escolhida: {selected_payment.value}"),
                     actions=[
-                        ft.TextButton("Emitir Nota Fiscal", on_click=lambda e: gerar_nota_fiscal(second_modal)),
+                        ft.TextButton("Prévia do comprovante", on_click=lambda e: gerar_nota_fiscal(second_modal)),
                         ft.TextButton("OK", on_click=lambda e: close_second_modal(second_modal)),
                     ],
                     actions_alignment=ft.MainAxisAlignment.END
                 )
-                self.page.pop_dialog()
                 self.page.show_dialog(second_modal)
             
             def gerar_nota_fiscal(e):
@@ -584,7 +652,7 @@ class App:
                 Cliente1 = cpf_value.value
                 Valor1 = float(calculate_total(items, desconto_value.value))
                 Data1 = data
-                Estado1 = "Pago"
+                Estado1 = "A confirmar"
 
                 # Cria uma tabela para exibir as compras
                 compras_tabela = ft.DataTable(
@@ -668,7 +736,7 @@ class App:
                 nota_fiscal_modal = ft.AlertDialog(
                     modal=True,
                     scrollable=True,
-                    title=ft.Text("Nota Fiscal"),
+                    title=ft.Text("Prévia do comprovante (não fiscal)"),
                     content=nota_fiscal,
                     actions=[
                         ft.TextButton("OK", on_click=lambda e: close_second_modal(nota_fiscal_modal)),
@@ -680,7 +748,8 @@ class App:
 
             
             def close_second_modal(modal):
-                payment_names = {"pix": "Pix", "dinheiro": "Dinheiro", "cartao": "Cartão"}
+                payment_names = {"pix": "Pix", "dinheiro": "Dinheiro",
+                                 "credito": "Cartão de Crédito", "debito": "Cartão de Débito"}
                 payment = selected_payment.value
                 if payment is None or payment not in payment_names:
                     raise ValueError("Forma de pagamento inválida")
@@ -720,36 +789,26 @@ class App:
                 self.page.pop_dialog()
                 Codigo.value = ""
                 Produto.value = ""
-                txt_number.value = ""
+                txt_number.value = "1"
                 txt_valor.value = ""
-                total_text.value = "Total: R$ 0,00"
                 desconto_value.value = "00.00%"
                 items.clear()
                 update_table()
+                update_total()
                 n_nota_label.value = ids()
                 cpf_value.value = ""
                 self.page.update()
 
-            modal = ft.AlertDialog(
-                modal=True,
-                title=ft.Text("Escolha o modo de Pagamento!"),
-                content=ft.Column(
-                    controls=[
-                        ft.Text("Forma de Pagamento -> Cartão, Dinheiro ou Pix"),
-                        selected_payment
-                    ],
-                    width=300, 
-                    height=150  
-                ),
-                actions=[
-                    ft.TextButton("OK", on_click=on_ok_click),
-                ],
-                actions_alignment=ft.MainAxisAlignment.END
-            )
-            self.page.show_dialog(modal)
+            on_ok_click(e)
 
         
         def cancelar(e):
+            if not items:
+                self.page.show_dialog(ft.AlertDialog(
+                    title=ft.Text("Não há itens para cancelar"),
+                    actions=[ft.TextButton("OK", on_click=lambda event: self.page.pop_dialog())],
+                ))
+                return
 
             def on_ok_click(e):
                 # Mostrar outro modal com a opção de pagamento selecionada
@@ -766,10 +825,6 @@ class App:
                 self.page.show_dialog(second_modal)
 
             def close_second_modal(modal):
-                self.page.pop_dialog()
-                for item in items:
-                    produto = unidecode.unidecode(item[1]).strip()
-                    adjust_stock(produto, int(item[2]))
                 # Obtém a data e hora atuais
                 now = datetime.datetime.now()
                 # Formata a data e hora como string
@@ -782,24 +837,35 @@ class App:
                 Data1 = data
                 Estado1 = "Cancelado"
                 # Conecta ao banco de dados e insere os valores
-                conn = sqlite3.connect(DB_PATH)
-                cursor = conn.cursor()
-                cursor.execute(
-                    "INSERT INTO Vendas (User, Cliente, Compras, Valor_Total, Data, Estado, "
-                    "Horario, Quantidade_Itens) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    (User1, Cliente1, Compras1, Valor1, Data1, Estado1,
-                     now.strftime("%H:%M:%S"), sum(int(item[2]) for item in items)),
-                )
-                conn.commit()
-                conn.close()
+                try:
+                    with closing(sqlite3.connect(DB_PATH)) as conn:
+                        with conn:
+                            for item in items:
+                                result = conn.execute("UPDATE Estoque SET Quantidade = Quantidade + ? WHERE id = ?",
+                                                      (int(item[2]), item[0]))
+                                if result.rowcount != 1:
+                                    raise ValueError(f"Produto não encontrado: {item[1]}")
+                            conn.execute(
+                                "INSERT INTO Vendas (User, Cliente, Compras, Valor_Total, Data, Estado, "
+                                "Horario, Quantidade_Itens) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                                (User1, Cliente1, Compras1, Valor1, Data1, Estado1,
+                                 now.strftime("%H:%M:%S"), sum(int(item[2]) for item in items)),
+                            )
+                except (sqlite3.Error, ValueError) as exc:
+                    self.page.show_dialog(ft.AlertDialog(
+                        title=ft.Text(f"Não foi possível cancelar a venda: {exc}"),
+                        actions=[ft.TextButton("OK", on_click=lambda event: self.page.pop_dialog())],
+                    ))
+                    return
+                self.page.pop_dialog()
                 Codigo.value = ""
                 Produto.value = ""
-                txt_number.value = ""
+                txt_number.value = "1"
                 txt_valor.value = ""
-                total_text.value = "Total: R$ 0,00"
                 desconto_value.value = "00.00%"
                 items.clear()
                 update_table()
+                update_total()
                 n_nota_label.value = ids()
                 cpf_value.value = ""
                 self.page.update()
@@ -814,16 +880,72 @@ class App:
             )
             self.page.show_dialog(modal)
         # Itens para PDV
-        Codigo = ft.TextField(label="Código", width=110, color="#1F3029", text_size=15, border_radius=8)
-        Produto = ft.TextField(label="Produto", width=230, color="#1F3029", text_size=15, border_radius=8)
-        txt_number = ft.TextField(label="Qtd", text_align=ft.TextAlign.CENTER, width=90, color="#1F3029", border_radius=8)
-        txt_valor = ft.TextField(label="Valor unitário", text_align=ft.TextAlign.CENTER, width=140, color="#1F3029", border_radius=8)
+        field_padding = ft.Padding.symmetric(horizontal=8, vertical=10)
+        field_label = ft.TextStyle(size=11)
+        Codigo = ft.TextField(label="Código", width=86, color="#1F3029", text_size=12, dense=True,
+                              label_style=field_label, content_padding=field_padding)
+        Produto = ft.TextField(label="Produto", hint_text="Buscar pelo nome", width=175, color="#1F3029",
+                               text_size=12, dense=True, label_style=field_label, content_padding=field_padding)
+        txt_number = ft.TextField(label="Qtd", value="1", text_align=ft.TextAlign.CENTER, width=65,
+                                  color="#1F3029", text_size=12, dense=True,
+                                  label_style=field_label, content_padding=field_padding)
+        txt_valor = ft.TextField(label="Valor (R$)", text_align=ft.TextAlign.CENTER, width=100,
+                                 color="#1F3029", text_size=12, dense=True,
+                                 label_style=field_label, content_padding=field_padding)
+
+        def find_product(e):
+            term = (e.control.value or "").strip()
+            if not term:
+                e.control.error = "Informe código ou nome"
+                self.page.update()
+                return
+            try:
+                with closing(sqlite3.connect(DB_PATH)) as conn:
+                    if e.control is Codigo:
+                        products = conn.execute(
+                            "SELECT id, Produto, Valor_Unitario FROM Estoque WHERE id = ? AND Ativo=1", (term,)
+                        ).fetchall()
+                    else:
+                        products = conn.execute(
+                            "SELECT id, Produto, Valor_Unitario FROM Estoque WHERE Ativo=1 AND Produto LIKE ? ORDER BY Produto LIMIT 30",
+                            (f"%{unidecode.unidecode(term)}%",),
+                        ).fetchall()
+                if not products:
+                    raise ValueError("Produto não encontrado")
+
+                def choose(product):
+                    Codigo.value = str(product[0])
+                    Produto.value = product[1]
+                    txt_valor.value = f"{parse_money(product[2]):.2f}".replace(".", ",")
+                    Codigo.error = Produto.error = None
+                    self.page.update()
+
+                if len(products) == 1:
+                    choose(products[0])
+                else:
+                    def select(product):
+                        def handler(_event):
+                            self.page.pop_dialog()
+                            choose(product)
+                        return handler
+                    self.page.show_dialog(ft.AlertDialog(
+                        title=ft.Text("Selecione o produto"), scrollable=True,
+                        content=ft.Column([ft.TextButton(f"{p[0]} · {p[1]}", on_click=select(p))
+                                           for p in products], tight=True),
+                        actions=[ft.TextButton("Fechar", on_click=lambda event: self.page.pop_dialog())],
+                    ))
+            except (sqlite3.Error, ValueError) as exc:
+                e.control.error = str(exc)
+                self.page.update()
+
+        Codigo.on_submit = find_product
+        Produto.on_submit = find_product
 
         adicionar = ft.FilledButton(
-            content="Adicionar",
+            content=ft.Text("Adicionar", size=12, no_wrap=True),
             icon=ft.Icons.ADD,
-            width=135,
-            height=55,
+            width=125,
+            height=44,
             color="white",
             style=ft.ButtonStyle(
                 shape=ft.RoundedRectangleBorder(radius=8)
@@ -853,7 +975,7 @@ class App:
         data = now.strftime("%d/%m/%Y")
         hora = now.strftime("%H:%M")
         # Define the contents of the labels
-        n_nota = ft.Text(value="Nº DA NOTA", size=11, weight=ft.FontWeight.BOLD, color="#64746B")
+        n_nota = ft.Text(value="PRÓXIMA VENDA (PREV.)", size=11, weight=ft.FontWeight.BOLD, color="#64746B")
         n_nota_label = ft.Text(value=ids(), size=15, weight=ft.FontWeight.W_600, color="#1F3029")
 
         data_label = ft.Text(value="DATA", size=11, weight=ft.FontWeight.BOLD, color="#64746B")
@@ -876,32 +998,39 @@ class App:
             elif len(raw_cpf) > 3:
                 formatted_cpf = f"{raw_cpf[:3]}.{raw_cpf[3:]}"
             e.control.value = formatted_cpf
+            desconto_value.value = "00.00%"
+            update_total()
             self.page.update()
 
         def validate_cpf(e):
-            if not validate_cpf_value(e.control.value):
-                cpf_value.value = "CPF Inválido!!!"
+            if e.control.value and not validate_cpf_value(e.control.value):
+                cpf_value.error = "CPF inválido"
                 self.page.update()
                 return False
+            cpf_value.error = None
             return True
 
         def buscador(e):
-            conn = sqlite3.connect(DB_PATH)
-            cursor = conn.cursor()
-            cursor.execute("SELECT COUNT(*) FROM Vendas WHERE Cliente = ?", (cpf_value.value,))
-            result = cursor.fetchone()[0]
+            with closing(sqlite3.connect(DB_PATH)) as conn:
+                result = conn.execute("SELECT COUNT(*) FROM Vendas WHERE Cliente = ?", (cpf_value.value,)).fetchone()[0]
             if result >= 10:
                 desconto_value.value = "10%"
             elif result >= 5:
                 desconto_value.value = "5%"
             else:
                 desconto_value.value = "00.00%"
-            desconto_value.update()
-            conn.close()
+            self.page.update()
         
         def on_blur_cpf(e):
-            buscador(e)
-            validate_cpf(e)
+            if validate_cpf(e) and cpf_value.value:
+                try:
+                    buscador(e)
+                except sqlite3.Error as exc:
+                    cpf_value.error = f"Não foi possível consultar o desconto: {exc}"
+                    desconto_value.value = "00.00%"
+            else:
+                desconto_value.value = "00.00%"
+            update_total()
             
         cpf_value = ft.TextField(
             hint_text="Digite seu CPF...",
@@ -972,14 +1101,14 @@ class App:
         # Create the main navigation container
         nave = ft.Container(
             content=ft.Row(
-                [div1, div2, div3, div4, div5, div6, div7],
-                spacing=24,
+                [div1, div2, div3, div5, div4, div6, div7],
+                    spacing=12,
                 run_spacing=12,
                 wrap=True,
                 alignment=ft.MainAxisAlignment.START,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                vertical_alignment=ft.CrossAxisAlignment.START,
             ),
-            alignment=ft.Alignment.CENTER,
+            alignment=ft.Alignment.TOP_LEFT,
             padding=15,
             bgcolor="white",
             border=ft.Border.all(1, "#DCE7DF"),
@@ -992,43 +1121,73 @@ class App:
             ft.DataColumn(label=ft.Text("Produto", color=ft.Colors.BLACK)),
             ft.DataColumn(label=ft.Text("Quantidade", color=ft.Colors.BLACK)),
             ft.DataColumn(label=ft.Text("Valor Unitário", color=ft.Colors.BLACK)),
-            ft.DataColumn(label=ft.Text("", color=ft.Colors.BLACK))
+            ft.DataColumn(label=ft.Text("Subtotal", color=ft.Colors.BLACK)),
+            ft.DataColumn(label=ft.Text("Ações", color=ft.Colors.BLACK))
         ]
 
         # Criando o DataGrid com as colunas definidas
         data_grid = ft.DataTable(
             columns=columns,
             rows=[],
-            width=900,
-            border=ft.Border.all(1, "#DCE7DF"),
-            border_radius=10,
             heading_row_color="#EAF3EC",
-            column_spacing=28,
+            heading_row_height=40,
+            data_row_min_height=44, data_row_max_height=44,
+            column_spacing=20,
             show_bottom_border=True,
         )
-
-        cv = ft.Column([data_grid], scroll=ft.ScrollMode.AUTO)
-        rv = ft.Row([cv], scroll=ft.ScrollMode.AUTO, expand=1, vertical_alignment=ft.CrossAxisAlignment.START)
 
         linha1 = ft.Row(
             controls=[Codigo, Produto, txt_number, txt_valor, adicionar],
             alignment=ft.MainAxisAlignment.START,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            spacing=12,
+            spacing=8,
             run_spacing=12,
             wrap=True,
         )
-        linha2 = ft.Container(
-            content=rv,
-            alignment=ft.Alignment.TOP_CENTER,
-            expand=True
-        )
+        subtotal_text = ft.Text("R$ 0,00", color="#142032")
+        discount_text = ft.Text("R$ 0,00", color="#142032")
+        total_text = ft.Text("R$ 0,00", size=25, weight=ft.FontWeight.BOLD, color="#163E2D")
+        count_text = ft.Text("0 itens no carrinho", size=12, color="#59636D")
+        payment_cards = {}
 
-        # Contêiner adicional para contador e botões
-        total_text = ft.Text("Total: R$ 0,00", size=22, weight=ft.FontWeight.BOLD, color="#163E2D")
+        def set_payment(value):
+            def select(_event):
+                selected_payment.value = value
+                update_payment(None)
+            return select
+
+        def update_payment(_event):
+            for value, card in payment_cards.items():
+                active = value == selected_payment.value
+                card.bgcolor = "#EFF7F3" if active else "white"
+                card.border = ft.Border.all(1, "#24684F" if active else "#DCE7DF")
+            self.page.update()
+
+        for value, label, icon in (
+            ("dinheiro", "Dinheiro", ft.Icons.PAYMENTS_OUTLINED),
+            ("credito", "Cartão de Crédito", ft.Icons.CREDIT_CARD),
+            ("debito", "Cartão de Débito", ft.Icons.CREDIT_CARD),
+            ("pix", "Pix", ft.Icons.PIX),
+        ):
+            payment_cards[value] = ft.Container(
+                col=6, padding=8, border_radius=8, height=76,
+                bgcolor="#EFF7F3" if value == "dinheiro" else "white",
+                border=ft.Border.all(1, "#24684F" if value == "dinheiro" else "#DCE7DF"),
+                content=ft.Column([
+                    ft.Row([ft.Icon(icon, size=17, color="#24684F"),
+                            ft.Radio(value=value, active_color="#24684F", tooltip=label)],
+                           alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                    ft.Text(label, size=11, color="#142032"),
+                ], spacing=0),
+                on_click=set_payment(value),
+            )
+        selected_payment = ft.RadioGroup(
+            value="dinheiro", content=ft.ResponsiveRow(list(payment_cards.values()), spacing=8, run_spacing=8),
+            on_change=update_payment,
+        )
         pagar_button = ft.FilledButton(
             content="Pagar",
-            width=120,
+            icon=ft.Icons.CHECK_CIRCLE_OUTLINE,
             height=46,
             color="white",
             bgcolor="#246C4D",
@@ -1038,8 +1197,7 @@ class App:
             on_click=pagar
         )
         cancelar_button = ft.FilledButton(
-            content="Cancelar",
-            width=120,
+            content="Cancelar Venda",
             height=46,
             color="#984B43",
             bgcolor="#FBEDEA",
@@ -1048,381 +1206,84 @@ class App:
             ),
             on_click=cancelar
         )
-        linha3 = ft.Row(
-            controls=[total_text, pagar_button, cancelar_button],
-            alignment=ft.MainAxisAlignment.END,
-            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            spacing=12,
-            run_spacing=10,
-            wrap=True,
-        )
+        def money_row(label, value):
+            return ft.Row([ft.Text(label, size=12, color="#59636D"), value],
+                          alignment=ft.MainAxisAlignment.SPACE_BETWEEN)
 
-        principal = ft.Container(
-            content=ft.Column(
-                controls=[nave, linha1, linha2, linha3],
-                spacing=16,
-                expand=True,
-            ),
-            bgcolor="#F3F7F4",
-            padding=20,
-            expand=True
+        left = ft.Container(
+            col={"xs": 12, "lg": 8},
+            content=ft.Column([
+                nave,
+                ft.Container(
+                    content=ft.Column([linha1, ft.Text("Digite o código ou nome e pressione Enter para buscar.",
+                                                     size=11, color="#64746B")], spacing=6),
+                    bgcolor="white", padding=16, border=ft.Border.all(1, "#DCE7DF"), border_radius=10,
+                ),
+                ft.Container(
+                    content=ft.Column([
+                        ft.Row([ft.Text("Itens no Carrinho", size=16, weight=ft.FontWeight.W_600),
+                                count_text], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                        ft.Row([data_grid], scroll=ft.ScrollMode.ALWAYS),
+                    ], spacing=12),
+                    bgcolor="white", padding=16, border=ft.Border.all(1, "#DCE7DF"), border_radius=10,
+                ),
+            ], spacing=16),
         )
-        return principal
+        right = ft.Container(
+            col={"xs": 12, "lg": 4},
+            content=ft.Container(
+                content=ft.Column([
+                    ft.Text("Resumo da Venda", size=17, weight=ft.FontWeight.W_600, color="#142032"),
+                    ft.Container(content=ft.Column([
+                        money_row("Subtotal", subtotal_text),
+                        money_row("Desconto", discount_text),
+                    ], spacing=10), padding=12, bgcolor="#F3F6F4", border_radius=8),
+                    ft.Text("Forma de Pagamento", size=13, weight=ft.FontWeight.W_600),
+                    selected_payment,
+                    ft.Container(content=ft.Column([
+                        ft.Text("TOTAL A PAGAR", size=11, color="#142032"), total_text,
+                    ], spacing=4), padding=12, bgcolor="#F0F7F3",
+                        border=ft.Border.all(1, "#24684F"), border_radius=8),
+                    pagar_button, cancelar_button,
+                    ft.Text("O pagamento selecionado é registrado na venda.", size=11, color="#64746B"),
+                ], spacing=14, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+                bgcolor="white", padding=18, border=ft.Border.all(1, "#DCE7DF"), border_radius=10,
+            ),
+        )
+        topbar = ft.Container(
+            content=ft.Row([
+                ft.Text(f"PDV / Caixa — Caixa {caixa_value.value}", size=20, weight=ft.FontWeight.BOLD),
+                ft.Text(f"Operador: {self.user_info.get('nome') or 'Usuário'}", size=12),
+                ft.Text(f"Data: {data}  ·  Hora: {hora}", size=12),
+            ], wrap=True, alignment=ft.MainAxisAlignment.SPACE_BETWEEN, spacing=12),
+            padding=16, bgcolor="white", border=ft.Border.only(bottom=ft.BorderSide(1, "#DCE7DF")),
+        )
+        main = ft.Container(content=ft.Column([
+            topbar,
+            ft.Container(
+                content=ft.Column([ft.ResponsiveRow([left, right], spacing=16, run_spacing=16)],
+                                  scroll=ft.ScrollMode.AUTO),
+                padding=20, expand=True,
+            ),
+        ], spacing=0, expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+            bgcolor="#F3F7F4", expand=True)
+        if sidebar is None:
+            return main
+        return ft.Container(content=ft.Row([sidebar, main], spacing=0, expand=True), expand=True)
 
     #CRIANDO CADASTRO DE USUARIOS
     def create_cadastro_usuario_page(self):
-
-        def link_clicked(e):
-            nome1 = nome.value
-            tel1 = tel.value
-            email1 = email.value
-            sexo1 = sexo.value
-            senha1 = senha.value
-            adm1 = adm.value
-            email.error = senha.error = nome.error = tel.error = None
-            sexo_erro.value = ""
-            if not email1:
-                email.error = "Preencha seu E-mail"
-                self.page.update()
-            elif not senha1:
-                senha.error = "Preencha sua Senha"
-                self.page.update()
-            elif not nome1:
-                nome.error = "Preencha seu Nome"
-                self.page.update()
-            elif not sexo1:
-                sexo_erro.value = "Preencha qual o seu Sexo"
-                self.page.update()
-            elif not tel1:
-                tel.error = "Preencha seu Telefone"
-                self.page.update()
-            else:
-                # Conecta ao banco de dados e insere os valores
-                conn = sqlite3.connect(DB_PATH)
-                cursor = conn.cursor()
-                cursor.execute("INSERT INTO cadastros_Usuarios (nome, Tel, email, sexo, grau, senha) VALUES (?, ?, ?, ?, ?, ?)", (nome1, tel1, email1, sexo1, adm1, senha1))
-                conn.commit()
-                conn.close()
-                nome.value = ""
-                tel.value = ""
-                email.value = ""
-                sexo.value = ""
-                adm.value = ""
-                senha.value = ""
-                self.page.update()
-        
-        # Função para formatar e validar o telefone
-        def format_telefone(e):
-            raw_tel = ''.join(filter(str.isdigit, tel.value))[:11]  # Somente dígitos e max 11 caracteres
-            formatted_tel = raw_tel
-            if len(raw_tel) > 10:
-                formatted_tel = f"({raw_tel[:2]}) {raw_tel[2:7]}-{raw_tel[7:11]}"
-            elif len(raw_tel) > 6:
-                formatted_tel = f"({raw_tel[:2]}) {raw_tel[2:6]}-{raw_tel[6:]}"
-            elif len(raw_tel) > 2:
-                formatted_tel = f"({raw_tel[:2]}) {raw_tel[2:]}"
-            tel.value = formatted_tel
-            self.page.update()
-
-        # Itens para Cadastro de Usuário
-        nome = ft.TextField(
-            label="Nome",
-            width=450,
-            color="black",
-            text_size=18,
-            border_color="black",
-            border_radius=5,
-            label_style=ft.TextStyle(color="black"),
-            prefix_icon=ft.Icons.PERSON
-        )
-
-        tel = ft.TextField(
-            label="Telefone",
-            width=450,
-            color="black",
-            text_size=18,
-            border_color="black",
-            border_radius=5,
-            label_style=ft.TextStyle(color="black"),
-            on_change=format_telefone,
-            prefix_icon=ft.Icons.PHONE
-        )
-
-        email = ft.TextField(
-            label="E-mail",
-            width=450,
-            color="black",
-            border_color="black",
-            border_radius=5,
-            label_style=ft.TextStyle(color="black"),
-            prefix_icon=ft.Icons.EMAIL
-        )
-
-        sexo = ft.RadioGroup(
-            content=ft.Row(
-                controls=[
-                    ft.Radio(value="Feminino", label="Feminino", label_style=ft.TextStyle(color="black"), width=150),
-                    ft.Radio(value="Masculino", label="Masculino", label_style=ft.TextStyle(color="black"), width=150),
-                ],
-                alignment=ft.MainAxisAlignment.START,
-                wrap=True,
-            ),
-        )
-
-        sexo_erro = ft.Text("", color="red")
-        adm = ft.Dropdown(
-            label="Perfil de acesso",
-            width=450,
-            options=[
-                ft.DropdownOption("Admin"),
-                ft.DropdownOption("Funcionário"),
-            ],
-            border_radius=5,
-            border_color="black",
-        )
-
-        senha = ft.TextField(
-            label="Senha",
-            width=450,
-            color="black",
-            password=True,
-            can_reveal_password=True,
-            text_size=18,
-            border_color="black",
-            border_radius=5,
-            label_style=ft.TextStyle(color="black"),
-            prefix_icon=ft.Icons.KEY
-        )
-
-        # Botão de Cadastro
-        cadastrar_button = ft.FilledButton(
-            content="Cadastrar",
-            on_click=link_clicked,
-            style=ft.ButtonStyle(
-                shape=ft.RoundedRectangleBorder(radius=10),
-                color="white",
-                bgcolor="#246C4D"
-            ),
-            width=450,
-            height=50
-        )
-        cabecalho = ft.Column(
-            [
-                ft.Text("Cadastro de usuário", size=25, color="#163E2D", weight=ft.FontWeight.BOLD),
-                ft.Text("Preencha os dados para criar um acesso.", size=14, color="#64746B"),
-            ],
-            spacing=6,
-        )
-        # Layout do formulário
-        cadastrou = ft.Column(
-            controls=[cabecalho, nome, tel, email, sexo, sexo_erro, adm, senha, cadastrar_button],
-            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-            spacing=14,
-            tight=True,
-        )
-        main = ft.Container(
-            content=ft.Column(
-                [ft.Container(content=cadastrou, width=520, padding=28, bgcolor="white", border_radius=14, border=ft.Border.all(1, "#DCE7DF"))],
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                scroll=ft.ScrollMode.AUTO,
-                expand=True,
-            ),
-            padding=20,
-            alignment=ft.Alignment.TOP_CENTER,
-            expand=True,
-        )
-
-        
-        return main
+        if not self.is_admin:
+            raise PermissionError("Somente administradores podem gerenciar usuários")
+        return build_users_page(self.page, DB_PATH, self.user_info["id"],
+                                str(self.user_info.get("nome") or "Usuário"))
     
     #CRIANDO CADASTRO DE PRODUTOS
     def create_cadastro_produto_page(self):
-        data_validade = None
-
-        def update_category(e):
-            name = unidecode.unidecode(produto.value or "").strip()
-            value = (categoria.value or "").strip()
-            if not name or not value:
-                category_feedback.value = "Informe o produto e a categoria para atualizar."
-                category_feedback.color = "#AF3933"
-            else:
-                try:
-                    with closing(sqlite3.connect(DB_PATH)) as conn:
-                        with conn:
-                            matches = conn.execute("SELECT id FROM Estoque WHERE Produto = ?", (name,)).fetchall()
-                            if len(matches) != 1:
-                                raise ValueError("Produto não encontrado ou com nome duplicado.")
-                            conn.execute("UPDATE Estoque SET Categoria = ? WHERE id = ?", (value, matches[0][0]))
-                    category_feedback.value = "Categoria atualizada para as próximas vendas."
-                    category_feedback.color = "#24684F"
-                except (sqlite3.Error, ValueError) as exc:
-                    category_feedback.value = str(exc)
-                    category_feedback.color = "#AF3933"
-            self.page.update()
-
-        def link_clicked(e):
-            nonlocal data_validade
-            # Obtém a data e hora atuais
-            now = datetime.datetime.now()
-            # Formata a data e hora como string
-            data = now.strftime("%d/%m/%Y")
-            produto.error = valor_unit.error = qtd.error = None
-            produto1 = unidecode.unidecode(produto.value).strip()
-            Validade1 = data_validade
-            try:
-                valor_unit1 = float(parse_money(valor_unit.value))
-            except ValueError:
-                valor_unit1 = None
-            try:
-                qtd1 = int(qtd.value)
-            except (TypeError, ValueError):
-                qtd1 = None
-            if not produto1:
-                produto.error = "Preencha o Nome do Produto"
-                self.page.update()
-            elif valor_unit1 is None:
-                valor_unit.error = "Preencha o Valor Unitário"
-                self.page.update()
-            elif not Validade1:
-                Validade.value = "Preencha a Data de Validade"
-                Validade.color = "red"
-                self.page.update()
-            elif qtd1 is None or qtd1 <= 0:
-                qtd.error = "Preencha a Quantidade"
-                self.page.update()
-            else:
-                # Conecta ao banco de dados e insere os valores
-                conn = sqlite3.connect(DB_PATH)
-                cursor = conn.cursor()
-                cursor.execute("INSERT INTO Estoque (Produto, Valor_Unitario, Quantidade, Data, Validade, Categoria) VALUES (?, ?, ?, ?, ?, ?)", (produto1, valor_unit1, qtd1, data, Validade1, (categoria.value or "").strip() or None))
-                conn.commit()
-                conn.close()
-                produto.value = ""
-                valor_unit.value = ""
-                qtd.value = ""
-                categoria.value = ""
-                data_validade = None
-                Validade.value = "Nenhuma DATA selecionada"
-                Validade.color = "black"
-                self.page.update()
-        
-
-        # Itens para Cadastro de Usuário
-        produto = ft.TextField(
-            label="Produto",
-            width=450,
-            color="black",
-            text_size=18,
-            border_color="black",
-            border_radius=5,
-            prefix_icon=ft.Icons.SHOPPING_BAG
-        )
-
-        valor_unit = ft.TextField(
-            label="Valor Unitário",
-            width=450,
-            color="black",
-            border_color="black",
-            border_radius=5,
-            prefix_icon=ft.Icons.MONEY
-        )
-
-        qtd = ft.TextField(
-            label="Quantidade",
-            width=450,
-            color="black",
-            text_size=18,
-            border_color="black",
-            border_radius=5,
-            prefix_icon=ft.Icons.NUMBERS
-        )
-        categoria = ft.TextField(label="Categoria (opcional)", width=450, color="black",
-                                 prefix_icon=ft.Icons.CATEGORY_OUTLINED)
-        category_feedback = ft.Text("", size=12)
-        update_category_button = ft.OutlinedButton("Atualizar categoria do produto existente",
-                                                    on_click=update_category)
-
-        def handle_date_change(e: ft.Event[ft.DatePicker]):
-            nonlocal data_validade
-            if e.control.value is None:
-                return
-            Validade.value = e.control.value.strftime('%Y-%m-%d')
-            data_validade = Validade.value
-            Validade.color = "black"
-            self.page.update()
-
-        def handle_dismissal(e):
-            if data_validade is None:
-                Validade.value = "Nenhuma DATA selecionada"
-
-        # Botão para abrir o DatePicker
-        ValidadeD = ft.FilledButton(
-            "Data",
-            icon=ft.Icons.CALENDAR_MONTH,
-            bgcolor="#E7F2EA",
-            color="#246C4D",
-            on_click=lambda e: self.page.show_dialog(
-                ft.DatePicker(
-                    on_change=handle_date_change,
-                    on_dismiss=handle_dismissal,
-                )
-            ),
-        )
-        
-        # Label para exibir a data selecionada
-        Validade = ft.Text("Nenhuma DATA selecionada", color="Black")
-
-        # Linha com a data e o botão
-        linha = ft.Row(
-            controls=[Validade, ValidadeD],
-            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            wrap=True,
-            spacing=12,
-            run_spacing=8,
-        )
-
-        # Botão de Cadastro
-        cadastrar_button = ft.FilledButton(
-            content="Cadastrar",
-            on_click=link_clicked,
-            style=ft.ButtonStyle(
-                shape=ft.RoundedRectangleBorder(radius=10),
-                color="white",
-                bgcolor="#246C4D"
-            ),
-            width=450,
-            height=50,
-        )
-        cabecalho = ft.Column(
-            [
-                ft.Text("Cadastro de produto", size=25, color="#163E2D", weight=ft.FontWeight.BOLD),
-                ft.Text("Adicione produtos ao estoque.", size=14, color="#64746B"),
-            ],
-            spacing=6,
-        )
-        # Layout do formulário
-        cadastrou = ft.Column(
-            controls=[cabecalho, produto, valor_unit, qtd, linha, categoria, category_feedback,
-                      update_category_button, cadastrar_button],
-            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-            spacing=16,
-            tight=True,
-        )
-
-        main = ft.Container(
-            content=ft.Column(
-                [ft.Container(content=cadastrou, width=520, padding=28, bgcolor="white", border_radius=14, border=ft.Border.all(1, "#DCE7DF"))],
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                scroll=ft.ScrollMode.AUTO,
-                expand=True,
-            ),
-            padding=20,
-            alignment=ft.Alignment.TOP_CENTER,
-            expand=True,
-        )
-
-        return main
+        if not self.is_admin:
+            raise PermissionError("Somente administradores podem gerenciar produtos")
+        return build_products_page(self.page, DB_PATH, str(self.user_info.get("nome") or "Usuário"),
+                                   self.analytics_picker)
 
     #CRIANDO CADASTRO DE VENDAS
     def create_vendas_page(self):
@@ -1466,7 +1327,7 @@ class App:
                 [
                     ft.Text("Vendas", size=25, color="#163E2D", weight=ft.FontWeight.BOLD),
                     ft.Text("Acompanhe a evolução das vendas registradas.", size=14, color="#64746B"),
-                    ft.Image(src=str(grafico_path), fit=ft.BoxFit.CONTAIN, width=900),
+                    ft.Image(src=grafico_path.read_bytes(), fit=ft.BoxFit.CONTAIN, width=900),
                 ],
                 spacing=12,
                 scroll=ft.ScrollMode.AUTO,

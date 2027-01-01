@@ -61,6 +61,18 @@ class LoginTest(unittest.IsolatedAsyncioTestCase):
         process.assert_not_called()
         self.page.window.close.assert_not_awaited()
 
+    async def test_inactive_user_cannot_log_in(self):
+        login.ensure_user_status(self.db)
+        with closing(sqlite3.connect(self.db)) as conn:
+            conn.execute("UPDATE cadastros_Usuarios SET ativo=0 WHERE id=1")
+            conn.commit()
+        self.email.value = "teste@example.com"
+        self.password.value = "senha"
+        with patch.object(login, "DB_PATH", self.db), patch.object(login.subprocess, "Popen") as process:
+            await self.button.on_click(None)
+        self.assertEqual(self.email.error, "E-mail ou senha incorretos")
+        process.assert_not_called()
+
     async def test_success_starts_pdv_with_project_working_directory(self):
         self.email.value = "teste@example.com"
         self.password.value = "senha"
@@ -80,6 +92,7 @@ class LoginTest(unittest.IsolatedAsyncioTestCase):
     async def test_logout_restarts_login_with_same_interpreter(self):
         app = App.__new__(App)
         app.page = self.page
+        app.sale_in_progress = False
         with patch("principal.pdv.subprocess.Popen") as process:
             await app.closepdv(None)
         process.assert_called_once_with(
