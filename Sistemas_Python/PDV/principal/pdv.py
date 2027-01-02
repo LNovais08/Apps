@@ -18,6 +18,7 @@ from pdv_utils import validate_cpf as validate_cpf_value
 from users import ensure_user_status
 from users_view import build_users_page
 from products_view import build_products_page
+from ui_layout import responsive_table
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = BASE_DIR / "db" / "cadastrosU.db"
@@ -439,7 +440,7 @@ class App:
                                     alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                                 ),
                                 feedback,
-                                ft.Row([sales_table], scroll=ft.ScrollMode.ALWAYS),
+                                responsive_table(self.page, sales_table, 700),
                             ],
                             spacing=14,
                         ),

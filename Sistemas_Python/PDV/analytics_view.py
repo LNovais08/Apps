@@ -10,6 +10,7 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
 from dashboard import LOW_STOCK_LIMIT, Analytics, available_months, format_currency, load_analytics
+from ui_layout import responsive_table
 
 
 MONTHS = ("Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -105,7 +106,7 @@ def build_analytics_page(page: ft.Page, sidebar: ft.Container, db_path: Path,
 
     def card(title: str, value: str, subtitle: str, icon: ft.IconData) -> ft.Container:
         return ft.Container(
-            col={"xs": 12, "sm": 6, "lg": 3},
+            col={"xs": 12, "sm": 6, "xl": 3},
             content=ft.Container(
                 content=ft.Column([
                     ft.Container(height=34, content=ft.Row(
@@ -226,7 +227,7 @@ def build_analytics_page(page: ft.Page, sidebar: ft.Container, db_path: Path,
     table_panel = ft.Container(
         content=ft.Column([ft.Text("Top Produtos Mais Vendidos", size=14, weight=ft.FontWeight.W_600, color=TEXT),
                            ft.Text("Produtos com maior saída neste mês", size=11, color=MUTED),
-                           notice, ft.Row([table], scroll=ft.ScrollMode.ALWAYS)], spacing=6),
+                           notice, responsive_table(page, table, 700)], spacing=6),
         bgcolor="white", padding=16, border_radius=8, border=ft.Border.all(1, "#DDE3E1"),
     )
     main = ft.Container(

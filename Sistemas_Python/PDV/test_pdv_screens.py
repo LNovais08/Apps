@@ -140,6 +140,23 @@ class PdvScreensTest(unittest.TestCase):
         self.assertEqual(len(body.content.controls), 2)
         self.assertEqual(len(body.content.controls[1].controls), 1)
 
+    def test_dashboard_tables_follow_available_width_and_keep_minimum(self):
+        home_body = self.app.background_image.content.controls[1].content.controls[1].content.controls
+        home_row = home_body[3].content.controls[2]
+        self.app.show_dashboard(None)
+        analytics_body = self.app.background_image.content.controls[1].content.controls[1].content.controls
+        analytics_row = analytics_body[3].content.controls[3]
+        for row in (home_row, analytics_row):
+            with self.subTest(table=row):
+                table = row.controls[0]
+                row.on_size_change(SimpleNamespace(width=1500))
+                self.assertEqual(table.width, 1500)
+                row.on_size_change(SimpleNamespace(width=400))
+                self.assertEqual(table.width, 700)
+                row.on_size_change(SimpleNamespace(width=0))
+                self.assertEqual(table.width, 700)
+                self.assertEqual(row.scroll, ft.ScrollMode.AUTO)
+
     def test_cancel_restores_stock_and_closes_dialogs(self):
         session = Session(MagicMock())
         self.app = pdv.App(session.page)
