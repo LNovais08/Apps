@@ -24,6 +24,7 @@ async def main(page: ft.Page):
     page.window.min_width = 700
     page.window.min_height = 600
     await page.window.center()
+    page.window.maximized = True
 
     email_login = ft.TextField(
         hint_text="seu.email@supermarket.com",

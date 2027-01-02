@@ -276,7 +276,7 @@ class App:
 
         def quick_action(title, subtitle, icon, action, primary=False):
             return ft.Container(
-                col={"xs": 12, "sm": 6, "lg": 3},
+                col={"xs": 12, "sm": 6, "xl": 3},
                 content=ft.Container(
                     content=ft.Row(
                         [
@@ -294,7 +294,7 @@ class App:
                     ),
                     bgcolor=verde if primary else "white",
                     border=ft.Border.all(1, verde if primary else "#DDE3E1"),
-                    border_radius=9, padding=16, height=76, on_click=action,
+                    border_radius=9, padding=16, height=96, on_click=action,
                 ),
             )
 
@@ -409,7 +409,7 @@ class App:
                                 spacing=8,
                             ),
                             bgcolor="white", border=ft.Border.all(1, "#DDE3E1"),
-                            border_radius=9, padding=18, height=125,
+                            border_radius=9, padding=18, height=145,
                         ),
                     )
 
@@ -882,14 +882,14 @@ class App:
         # Itens para PDV
         field_padding = ft.Padding.symmetric(horizontal=8, vertical=10)
         field_label = ft.TextStyle(size=11)
-        Codigo = ft.TextField(label="Código", width=86, color="#1F3029", text_size=12, dense=True,
+        Codigo = ft.TextField(label="Código", col={"xs": 6, "xl": 2}, color="#1F3029", text_size=12, dense=True,
                               label_style=field_label, content_padding=field_padding)
-        Produto = ft.TextField(label="Produto", hint_text="Buscar pelo nome", width=175, color="#1F3029",
+        Produto = ft.TextField(label="Produto", hint_text="Buscar pelo nome", col={"xs": 6, "xl": 4}, color="#1F3029",
                                text_size=12, dense=True, label_style=field_label, content_padding=field_padding)
-        txt_number = ft.TextField(label="Qtd", value="1", text_align=ft.TextAlign.CENTER, width=65,
+        txt_number = ft.TextField(label="Qtd", value="1", text_align=ft.TextAlign.CENTER, col={"xs": 6, "xl": 1},
                                   color="#1F3029", text_size=12, dense=True,
                                   label_style=field_label, content_padding=field_padding)
-        txt_valor = ft.TextField(label="Valor (R$)", text_align=ft.TextAlign.CENTER, width=100,
+        txt_valor = ft.TextField(label="Valor (R$)", text_align=ft.TextAlign.CENTER, col={"xs": 6, "xl": 2},
                                  color="#1F3029", text_size=12, dense=True,
                                  label_style=field_label, content_padding=field_padding)
 
@@ -944,7 +944,7 @@ class App:
         adicionar = ft.FilledButton(
             content=ft.Text("Adicionar", size=12, no_wrap=True),
             icon=ft.Icons.ADD,
-            width=125,
+            col={"xs": 12, "xl": 3},
             height=44,
             color="white",
             style=ft.ButtonStyle(
@@ -1136,13 +1136,12 @@ class App:
             show_bottom_border=True,
         )
 
-        linha1 = ft.Row(
+        linha1 = ft.ResponsiveRow(
             controls=[Codigo, Produto, txt_number, txt_valor, adicionar],
             alignment=ft.MainAxisAlignment.START,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
             spacing=8,
             run_spacing=12,
-            wrap=True,
         )
         subtotal_text = ft.Text("R$ 0,00", color="#142032")
         discount_text = ft.Text("R$ 0,00", color="#142032")
@@ -1341,8 +1340,10 @@ class App:
         )
         return img
 async def main(page: ft.Page):
-    app = App(page)
+    App(page)
     await page.window.center()
+    page.window.maximized = True
+    page.update()
 
 if __name__ == "__main__":
     ft.run(main)

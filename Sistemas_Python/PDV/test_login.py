@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import login
+import principal.pdv as pdv
 from principal.pdv import App
 
 
@@ -50,6 +51,18 @@ class LoginTest(unittest.IsolatedAsyncioTestCase):
         await self.button.on_click(None)
         self.assertIsNone(self.email.error)
         self.assertEqual(self.password.error, "Preencha sua Senha")
+
+    async def test_login_and_pdv_start_maximized(self):
+        self.assertTrue(self.page.window.maximized)
+        self.assertTrue(self.page.window.resizable)
+        page = MagicMock()
+        page.window.center = AsyncMock()
+        with patch.object(pdv, "App") as app:
+            await pdv.main(page)
+        app.assert_called_once_with(page)
+        page.window.center.assert_awaited_once()
+        self.assertIs(page.window.maximized, True)
+        page.update.assert_called_once()
 
     async def test_incorrect_password_does_not_open_pdv(self):
         self.email.value = "teste@example.com"

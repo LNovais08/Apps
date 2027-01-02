@@ -448,10 +448,17 @@ class PdvScreensTest(unittest.TestCase):
         self.assertIn("Não foi possível registrar", self.page.show_dialog.call_args.args[0].title.value)
 
     def test_sale_and_registration_layouts_adapt_to_window_size(self):
+        home_body = self.app.background_image.content.controls[1].content.controls[1].content.controls
+        quick_actions = home_body[1].controls
+        self.assertTrue(all(action.col["sm"] == 6 and action.col["xl"] == 3 for action in quick_actions))
         sale = self.app.create_pdv_page()
         layout = sale.content.controls[1].content.controls[0]
         self.assertIsInstance(layout, ft.ResponsiveRow)
-        self.assertTrue(layout.controls[0].content.controls[1].content.controls[0].wrap)
+        fields = layout.controls[0].content.controls[1].content.controls[0]
+        self.assertIsInstance(fields, ft.ResponsiveRow)
+        self.assertEqual(sum(control.col["xl"] for control in fields.controls), 12)
+        self.assertEqual([control.col["xs"] for control in fields.controls], [6, 6, 6, 6, 12])
+        self.assertTrue(all(control.width is None for control in fields.controls))
         self.assertEqual(layout.controls[0].content.controls[2].content.controls[1].scroll, ft.ScrollMode.ALWAYS)
         screen = self.app.create_cadastro_usuario_page()
         self.assertEqual(screen.content.controls[1].content.scroll, ft.ScrollMode.AUTO)
